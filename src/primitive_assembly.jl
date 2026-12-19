@@ -3,7 +3,9 @@ struct PhyloPrimitiveHandles{
         TNodeBars,
         TMinorEdgeShafts,
         TMinorArrowheads,
-        TTipLabels,
+        TEdgeImages,
+        TNodeImages,
+        TLeafLabels,
         TInternalNodeNames,
         TNodeNumbers,
         TNodeLabels,
@@ -17,7 +19,9 @@ struct PhyloPrimitiveHandles{
     node_bars::TNodeBars
     minor_edge_shafts::TMinorEdgeShafts
     minor_arrowheads::TMinorArrowheads
-    tip_labels::TTipLabels
+    edge_images::TEdgeImages
+    node_images::TNodeImages
+    leaf_labels::TLeafLabels
     internal_node_names::TInternalNodeNames
     node_numbers::TNodeNumbers
     node_labels::TNodeLabels
@@ -28,8 +32,23 @@ struct PhyloPrimitiveHandles{
     edge_numbers::TEdgeNumbers
 end
 
+function create_image_primitive!(
+        plot::PhylogenyPlot,
+        outputs::ImageGraphOutputs,
+    )::Makie.Plot
+    return Makie.scatter!(
+        plot,
+        plot[outputs.positions];
+        marker = plot[outputs.render_markers],
+        markersize = plot[outputs.markersizes],
+        marker_offset = plot[outputs.marker_offsets],
+        markerspace = :pixel,
+        space = :data,
+    )
+end
+
 function create_segment_primitive!(
-        plot::PhyloPlot,
+        plot::PhylogenyPlot,
         outputs::SegmentGraphOutputs,
     )::Makie.Plot
     return Makie.linesegments!(
@@ -42,7 +61,7 @@ function create_segment_primitive!(
 end
 
 function create_arrowhead_primitive!(
-        plot::PhyloPlot,
+        plot::PhylogenyPlot,
         outputs::ArrowheadGraphOutputs,
     )::Makie.Plot
     return Makie.poly!(
@@ -59,7 +78,7 @@ function create_arrowhead_primitive!(
 end
 
 function create_text_primitive!(
-        plot::PhyloPlot,
+        plot::PhylogenyPlot,
         outputs::TextGraphOutputs,
     )::Makie.Plot
     return Makie.text!(
@@ -73,7 +92,7 @@ function create_text_primitive!(
 end
 
 function create_fonted_text_primitive!(
-        plot::PhyloPlot,
+        plot::PhylogenyPlot,
         outputs::TextGraphOutputs,
     )::Makie.Plot
     return Makie.text!(
@@ -88,7 +107,7 @@ function create_fonted_text_primitive!(
 end
 
 function create_phylo_primitives!(
-        plot::PhyloPlot,
+        plot::PhylogenyPlot,
         primitive_outputs::PhyloGraphOutputs,
         text_outputs::PhyloTextGraphOutputs,
     )::PhyloPrimitiveHandles
@@ -97,7 +116,9 @@ function create_phylo_primitives!(
         create_segment_primitive!(plot, primitive_outputs.node_bars),
         create_segment_primitive!(plot, primitive_outputs.minor_edge_shafts),
         create_arrowhead_primitive!(plot, primitive_outputs.minor_arrowheads),
-        create_fonted_text_primitive!(plot, text_outputs.tip_labels),
+        create_image_primitive!(plot, primitive_outputs.edge_images),
+        create_image_primitive!(plot, primitive_outputs.node_images),
+        create_fonted_text_primitive!(plot, text_outputs.leaf_labels),
         create_fonted_text_primitive!(plot, text_outputs.internal_node_names),
         create_text_primitive!(plot, text_outputs.node_numbers),
         create_text_primitive!(plot, text_outputs.node_labels),

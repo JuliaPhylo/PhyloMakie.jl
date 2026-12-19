@@ -1,22 +1,24 @@
 """
-    phyloplot(net; kwargs...) -> Makie.FigureAxisPlot
-    phyloplot!(axis, net; kwargs...) -> PhyloPlot
+    phylogenyplot(phylogeny; kwargs...) -> Makie.FigureAxisPlot
+    phylogenyplot!(axis, phylogeny; kwargs...) -> PhylogenyPlot
 
-Plot a `PhyloNetworks.HybridNetwork` with the PhyloMakie Makie recipe.
+Plot any [`AbstractPhylogeny`](@ref) implementing the `Phylogenies` accessor
+interface with the PhyloMakie Makie recipe.
 
-Use `plot(net; kwargs...)` and `plot!(axis, net; kwargs...)` for the standard
-Makie API. `phyloplot` and `phyloplot!` are package-specific aliases generated
-by the recipe. Supported attributes control layout style, edge lengths, tip
+Use `plot(phylogeny; kwargs...)` and `plot!(axis, phylogeny; kwargs...)` for the standard
+Makie API. `phylogenyplot` and `phylogenyplot!` are package-specific aliases generated
+by the recipe. Supported attributes control layout style, edge lengths, leaf
 labels, node labels, edge labels, colors, widths, hybrid-edge arrows, and data
-limits.
+limits. Use `nodeimages` and `edgeimages` to attach image annotations without
+depending on implementation-assigned node or edge indices.
 """
-Makie.@recipe PhyloPlot (net,) begin
+Makie.@recipe PhylogenyPlot (phylogeny,) begin
     "Inherited Makie clip planes for the rendered primitives."
     clip_planes = @inherit clip_planes Makie.automatic
-    "Use network edge lengths on the x axis."
+    "Use phylogeny edge lengths on the x axis."
     useedgelength = false
-    "Show tip labels."
-    showtiplabel = true
+    "Show leaf labels."
+    showleaflabel = true
     "Show internal node names."
     shownodelabel = false
     "Show node numbers."
@@ -45,10 +47,18 @@ Makie.@recipe PhyloPlot (net,) begin
     nodelabel = DataFrame()
     "Supply an edge label table."
     edgelabel = DataFrame()
-    "Scale node label text."
-    nodecex = 1
-    "Scale edge label text."
-    edgecex = 1
+    "Map node labels, regular expressions, or objects to images."
+    nodeimages = nothing
+    "Map edge endpoints or objects to images."
+    edgeimages = nothing
+    # "Scale node label text."
+    # nodecex = 1
+    "Set the node label font size, following Makie's fontsize convention."
+    nodefontsize = @inherit fontsize 16.0f0
+    # "Scale edge label text."
+    # edgecex = 1
+    "Set the edge label font size, following Makie's fontsize convention."
+    edgefontsize = @inherit fontsize 16.0f0
     "Set node label color."
     nodelabelcolor = "black"
     "Set edge label color."
@@ -59,10 +69,12 @@ Makie.@recipe PhyloPlot (net,) begin
     nodelabeladj = 1
     "Set edge label alignment."
     edgelabeladj = [0.5, 0]
-    "Move tip labels away from tip positions."
-    tipoffset = 0
-    "Scale tip label text."
-    tipcex = 1
+    "Move leaf labels away from leaf positions."
+    leafoffset = 0
+    # "Scale leaf label text."
+    # leafcex = 1
+    "Set the leaf and internal-node label font size, following Makie's fontsize convention."
+    leaffontsize = @inherit fontsize 16.0f0
     "Set x data limits."
     xlim = nothing
     "Set y data limits."
@@ -71,4 +83,4 @@ Makie.@recipe PhyloPlot (net,) begin
     style = :fulltree
 end
 
-Makie.plottype(::PhyloNetworks.HybridNetwork) = PhyloPlot
+Makie.plottype(::AbstractPhylogeny) = PhylogenyPlot

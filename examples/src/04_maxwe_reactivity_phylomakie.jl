@@ -1,9 +1,8 @@
 using GLMakie
 using PhyloMakie
-using PhyloNetworks: readnewick
 
-net1 = readnewick("(((A:.2,(B:.1)#H1:.1::0.9):.1,(C:.11,#H1:.01::0.1):.19):.1,D:.4);")
-net2 = readnewick("(A:2.5,((B:1,#H1:0.5::0.1):1,(C:1,(D:0.5)#H1:0.5::0.9):1):0.5);")
+phylogeny1 = parsephylogeny(NewickFormat(), "(((A:.2,(B:.1)#H1:.1::0.9):.1,(C:.11,#H1:.01::0.1):.19):.1,D:.4);")
+phylogeny2 = parsephylogeny(NewickFormat(), "(A:2.5,((B:1,#H1:0.5::0.1):1,(C:1,(D:0.5)#H1:0.5::0.9):1):0.5);")
 
 fig = Figure(size = (1200, 760))
 before_axis = Axis(fig[1, 1], title = "Initial full-tree plot")
@@ -13,36 +12,36 @@ hidden_axis = Axis(fig[2, 2], title = "Hidden labels and minor hybrid edges")
 
 plot!(
     before_axis,
-    net1;
+    phylogeny1;
     useedgelength = true,
-    showtiplabel = true,
+    showleaflabel = true,
     showgamma = true,
     minorlinetype = :dash,
 )
 
 after_plot = plot!(
     after_axis,
-    net1;
+    phylogeny1;
     useedgelength = true,
-    showtiplabel = true,
+    showleaflabel = true,
     showgamma = true,
     minorlinetype = :dash,
 )
 
-majortree_plot = phyloplot!(
+majortree_plot = phylogenyplot!(
     majortree_axis,
-    net1;
+    phylogeny1;
     useedgelength = true,
-    showtiplabel = true,
+    showleaflabel = true,
     showgamma = true,
     minorlinetype = :dash,
 )
 
-hidden_plot = phyloplot!(
+hidden_plot = phylogenyplot!(
     hidden_axis,
-    net1;
+    phylogeny1;
     useedgelength = true,
-    showtiplabel = true,
+    showleaflabel = true,
     showgamma = true,
     minorlinetype = :dash,
 )
@@ -59,7 +58,7 @@ update!(
 
 update!(
     majortree_plot;
-    arg1 = net2,
+    arg1 = phylogeny2,
     style = :majortree,
     edgecolor = "navy",
     edgewidth = 2.5,
@@ -69,7 +68,7 @@ update!(
 
 update!(
     hidden_plot;
-    showtiplabel = false,
+    showleaflabel = false,
     showgamma = false,
     minorlinetype = "blank",
     edgecolor = "gray25",
