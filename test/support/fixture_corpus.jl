@@ -266,8 +266,7 @@ const FIXTURE_CORPUS = (
         incompatible_root = (
             newick = "((a,(b)#H1)i1,(#H1,c)i2)root:0.5;",
             attribute_kwargs = (useedgelength = false, style = :fulltree),
-            rooti = 2,
-            expected_error_message = "non-leaf node 3 had 0 children.\nCould be a hybrid whose parents' direction conflicts with the root.\nischild1 and containroot were updated for a subset of edges in the network only.\nPlease change the root, perhaps using rootatnode! or rootatedge!",
+            root_index = 2,
         ),
     ),
     annotation_rows = (
@@ -277,7 +276,7 @@ const FIXTURE_CORPUS = (
                 (node = -5, bs = "90", edge = 8),
                 (node = -3, bs = "95", edge = 9),
                 (node = -4, bs = "99", edge = 4),
-                (node = 5, bs = "mytip", edge = 6),
+                (node = 5, bs = "myleaf", edge = 6),
                 (node = 100, bs = "bogus", edge = 200),
             ),
         ),
@@ -287,7 +286,7 @@ const FIXTURE_CORPUS = (
                 (node = -5, bs = "90", edge = 8),
                 (node = -3, bs = "95", edge = 9),
                 (node = missing, bs = "99", edge = 4),
-                (node = 5, bs = "mytip", edge = 6),
+                (node = 5, bs = "myleaf", edge = 6),
             ),
         ),
         nodelabel_render_rows = (
@@ -296,7 +295,7 @@ const FIXTURE_CORPUS = (
                 (node = -5, bs = "90"),
                 (node = -3, bs = "95"),
                 (node = -4, bs = "99"),
-                (node = 5, bs = "mytips"),
+                (node = 5, bs = "myleaves"),
             ),
         ),
         edgelabel_warning_rows = (
@@ -305,7 +304,7 @@ const FIXTURE_CORPUS = (
                 (edge = 8, bs = "90"),
                 (edge = 9, bs = "95"),
                 (edge = 4, bs = "99"),
-                (edge = 6, bs = "mytips"),
+                (edge = 6, bs = "myleaves"),
                 (edge = 200, bs = "bogus"),
             ),
         ),
@@ -315,7 +314,7 @@ const FIXTURE_CORPUS = (
                 (edge = 8, bs = missing),
                 (edge = 9, bs = "95"),
                 (edge = 4, bs = "99"),
-                (edge = 6, bs = "mytips"),
+                (edge = 6, bs = "myleaves"),
             ),
         ),
         edgelabel_missing_number_rows = (
@@ -324,7 +323,7 @@ const FIXTURE_CORPUS = (
                 (edge = 8, bs = "90"),
                 (edge = 9, bs = "95"),
                 (edge = missing, bs = "99"),
-                (edge = 6, bs = "mytips"),
+                (edge = 6, bs = "myleaves"),
             ),
         ),
     ),
@@ -334,7 +333,7 @@ const FIXTURE_CORPUS = (
             rows = (
                 (node = -5, bs = "90", edge = 8),
                 (node = -3, bs = "95", edge = 9),
-                (node = 5, bs = "mytip", edge = 6),
+                (node = 5, bs = "myleaf", edge = 6),
             ),
         ),
         edgelabel_filtered_result = (
@@ -342,7 +341,7 @@ const FIXTURE_CORPUS = (
             rows = (
                 (edge = 8, bs = "90"),
                 (edge = 9, bs = "95"),
-                (edge = 6, bs = "mytips"),
+                (edge = 6, bs = "myleaves"),
             ),
         ),
         prepared_node_table = (
@@ -352,7 +351,7 @@ const FIXTURE_CORPUS = (
                 (name = "B", num = "2", lab = "", lea = true, x = 5.0, y = 2.0),
                 (name = "", num = "-4", lab = "99", lea = false, x = 3.0, y = 2.5),
                 (name = "C", num = "4", lab = "", lea = true, x = 5.0, y = 4.0),
-                (name = "D", num = "5", lab = "mytips", lea = true, x = 5.0, y = 5.0),
+                (name = "D", num = "5", lab = "myleaves", lea = true, x = 5.0, y = 5.0),
                 (name = "H1", num = "3", lab = "", lea = false, x = 4.0, y = 5.0),
                 (name = "", num = "-5", lab = "90", lea = false, x = 3.0, y = 4.5),
                 (name = "", num = "-3", lab = "95", lea = false, x = 2.0, y = 3.5),
@@ -367,7 +366,7 @@ const FIXTURE_CORPUS = (
                 (len = "0.5", gam = "0.1", num = "3", lab = "", hyb = true, min = true, x = 3.5, y = 3.0),
                 (len = "1", gam = "1", num = "4", lab = "99", hyb = false, min = false, x = 2.5, y = 2.0),
                 (len = "1", gam = "1", num = "5", lab = "", hyb = false, min = false, x = 4.0, y = 3.0),
-                (len = "0.5", gam = "1", num = "6", lab = "mytips", hyb = false, min = false, x = 4.5, y = 4.0),
+                (len = "0.5", gam = "1", num = "6", lab = "myleaves", hyb = false, min = false, x = 4.5, y = 4.0),
                 (len = "0.5", gam = "0.9", num = "7", lab = "", hyb = true, min = false, x = 3.5, y = 4.0),
                 (len = "1", gam = "1", num = "8", lab = "", hyb = false, min = false, x = 2.5, y = 3.5),
                 (len = "0.5", gam = "1", num = "9", lab = "95", hyb = false, min = false, x = 1.5, y = 2.75),
@@ -384,9 +383,9 @@ const FIXTURE_CORPUS = (
         ),
     ),
     warning_strings = (
-        nodelabel_unknown_nodes = "Some node numbers in the nodelabel data frame are not found in the network:\n 100",
+        nodelabel_unknown_nodes = "Some node numbers in the nodelabel data frame are not found in the phylogeny:\n 100",
         nodelabel_invalid_shape = "nodelabel should have 2+ columns, the first one giving the node numbers (Integer)",
-        edgelabel_unknown_edges = "Some edge numbers in the edgelabel data frame are not found in the network:\n 200",
+        edgelabel_unknown_edges = "Some edge numbers in the edgelabel data frame are not found in the phylogeny:\n 200",
         edgelabel_invalid_shape = "edgelabel should have 2+ columns, the first one giving the edge numbers (Integer)",
         mixed_missing_edge_lengths = "At least one non-missing edge length: plotting any missing length as 1.0",
     ),

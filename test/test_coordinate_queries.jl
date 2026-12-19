@@ -1,7 +1,6 @@
 using CairoMakie
 using DataFrames: DataFrame, nrow
 using Makie
-using PhyloNetworks
 
 @testset "Coordinate queries" begin
     CairoMakie.activate!()
@@ -15,28 +14,28 @@ using PhyloNetworks
 
         node_table = node_positions(case.plot)
         edge_table = edge_positions(case.plot)
-        @test nrow(node_table) == case.network.numnodes
-        @test nrow(edge_table) == case.network.numedges
+        @test nrow(node_table) == node_count(case.phylogeny)
+        @test nrow(edge_table) == edge_count(case.phylogeny)
 
         # The historical gap: the display-facing annotation table under this
         # config (no shownodenumber/shownodelabel/nodelabel) only ever covers
-        # tips, so it must not be the source for a coordinate query.
-        @test nrow(case.layout.annotations.node_data) == case.network.numtaxa
-        @test case.network.numtaxa < case.network.numnodes
+        # leaves, so it must not be the source for a coordinate query.
+        @test nrow(case.layout.annotations.node_data) == taxon_count(case.phylogeny)
+        @test taxon_count(case.phylogeny) < node_count(case.phylogeny)
     end
 
-    @testset "Tip rows match rendered tip label positions" begin
+    @testset "Leaf rows match rendered leaf label positions" begin
         render_case = FIXTURE_CORPUS.render_regression_cases.style_fulltree
         case = _public_render_case(
             render_case.newick;
             render_case.attribute_kwargs...,
         )
 
-        tip_rows = filter(:isleaf => identity, node_positions(case.plot))
+        leaf_rows = filter(:isleaf => identity, node_positions(case.plot))
         actual_positions = Makie.Point2f[
-            Makie.Point2f(Float32(row.x), Float32(row.y)) for row in eachrow(tip_rows)
+            Makie.Point2f(Float32(row.x), Float32(row.y)) for row in eachrow(leaf_rows)
         ]
-        @test actual_positions == case.channels.tip_labels.positions
+        @test actual_positions == case.channels.leaf_labels.positions
     end
 
     @testset "Minor hybrid edge anchors at arrowhead midpoint under style=:majortree" begin
@@ -64,26 +63,26 @@ using PhyloNetworks
 
     @testset "Gamma reflects assigned inheritance probability; missing only when unset" begin
         # Non-hybrid edges carry gamma = 1.0 (full inheritance), not missing ---
-        # PhyloNetworks' own default, confirmed directly on a hybrid-free network.
+        # Tree edges carry full inheritance in the native representation.
         no_hybrid_case = FIXTURE_CORPUS.accepted_design_scenarios.simple_tree_no_hybrid
         case = _public_render_case(no_hybrid_case.newick)
         edge_table = edge_positions(case.plot)
         @test all(!, edge_table.ishybrid)
         @test all(==(1.0), edge_table.gamma)
 
-        # A hybrid edge only becomes `missing` when the network itself leaves its
-        # gamma unset (PhyloNetworks' own -1.0 sentinel), not merely by being hybrid.
+        # A hybrid edge only becomes `missing` when its inheritance probability
+        # is unset, not merely by being hybrid.
         with_gamma_case = FIXTURE_CORPUS.upstream_helper_regressions.level2_network_with_gamma
         without_gamma_case =
             FIXTURE_CORPUS.upstream_helper_regressions.level2_network_without_gamma
 
         with_gamma_table = edge_positions(
-            _public_render_case(with_gamma_case.newick; showgamma=with_gamma_case.showgamma).plot,
+            _public_render_case(with_gamma_case.newick; showgamma = with_gamma_case.showgamma).plot,
         )
         without_gamma_table = edge_positions(
             _public_render_case(
                 without_gamma_case.newick;
-                showgamma=without_gamma_case.showgamma,
+                showgamma = without_gamma_case.showgamma,
             ).plot,
         )
 
@@ -116,12 +115,87 @@ using PhyloNetworks
 
     @testset "Positions update after Makie.update!" begin
         render_case = FIXTURE_CORPUS.render_regression_cases.style_fulltree
-        surface = Makie.plot(readnewick(render_case.newick); useedgelength=false, style=:fulltree)
+        surface = Makie.plot(parsephylogeny(NewickFormat(), render_case.newick); useedgelength = false, style = :fulltree)
         plot = surface.plot
 
         before_x = node_positions(plot).x
-        Makie.update!(plot; useedgelength=true)
+        Makie.update!(plot; useedgelength = true)
         after_x = node_positions(plot).x
         @test before_x != after_x
+    end
+
+    @testset "Reactive node positions preserve identity across relayout" begin
+        phylogeny = parsephylogeny(
+            NewickFormat(),
+            "((A:1.0,B:2.0):1.0,C:3.0);",
+        )
+        surface = Makie.plot(phylogeny; useedgelength = false)
+        plot = surface.plot
+        live_positions = node_positions_observable(plot)
+        @test live_positions isa Makie.Observable{DataFrame}
+        first_table = deepcopy(live_positions[])
+        @test allunique(first_table.number)
+        first_identity = [
+            (row.number, row.name, row.isleaf) for row in eachrow(first_table)
+        ]
+        notifications = Ref(0)
+        on(live_positions) do _
+            notifications[] += 1
+            return nothing
+        end
+
+        leaf_points = map(
+            table -> Makie.Point2f[
+                Makie.Point2f(row.x, row.y) for row in eachrow(table) if row.isleaf
+            ],
+            plot,
+            live_positions,
+        )
+        overlay = Makie.scatter!(surface.axis, leaf_points; marker = :circle)
+        overlay_identity = objectid(overlay)
+        first_overlay_points = copy(overlay[1][])
+
+        Makie.update!(plot; useedgelength = true)
+
+        second_table = live_positions[]
+        second_identity = [
+            (row.number, row.name, row.isleaf) for row in eachrow(second_table)
+        ]
+        @test live_positions === node_positions_observable(plot)
+        @test first_identity == second_identity
+        @test first_table.x != second_table.x
+        @test second_table == node_positions(plot)
+        @test notifications[] == 1
+        @test objectid(overlay) == overlay_identity
+        @test overlay[1][] != first_overlay_points
+
+        Makie.update!(plot; edgecolor = "firebrick")
+        @test notifications[] == 1
+        @test live_positions[] == second_table
+    end
+
+    @testset "Reactive node positions report changed-phylogeny identity" begin
+        first_phylogeny = parsephylogeny(NewickFormat(), "((A:1.0,B:2.0):1.0,C:3.0);")
+        second_phylogeny = parsephylogeny(NewickFormat(), "((D:1.0,E:1.0):2.0,F:2.0);")
+        surface = Makie.plot(first_phylogeny; useedgelength = true)
+        plot = surface.plot
+        live_positions = node_positions_observable(plot)
+        first_identity = [
+            (row.number, row.name, row.isleaf) for row in eachrow(live_positions[])
+        ]
+        notifications = Ref(0)
+        on(live_positions) do _
+            notifications[] += 1
+            return nothing
+        end
+
+        Makie.update!(plot; arg1 = second_phylogeny)
+
+        second_identity = [
+            (row.number, row.name, row.isleaf) for row in eachrow(live_positions[])
+        ]
+        @test first_identity != second_identity
+        @test live_positions[] == node_positions(plot)
+        @test notifications[] == 1
     end
 end
