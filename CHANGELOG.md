@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Allow JET 0.12 and 0.13 in the test environment while retaining JET 0.9
+  for Julia 1.11 support.
+
 ## 0.1.0
 
 Initial release of PhyloMakie for visualizing phylogenetic trees and networks

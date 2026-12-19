@@ -14,5 +14,5 @@ PhyloMakie = {path = ".."}
 
 [compat]
 CairoMakie = "0.15.10"
-JET = "0.12.0"
+JET = "0.9, 0.12, 0.13"
 Makie = "0.24.10"
