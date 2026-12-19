@@ -16,11 +16,21 @@ struct ArrowheadGraphOutputs
     strokewidth::Symbol
 end
 
+struct ImageGraphOutputs
+    positions::Symbol
+    images::Symbol
+    render_markers::Symbol
+    markersizes::Symbol
+    marker_offsets::Symbol
+end
+
 struct PhyloGraphOutputs
     edge_segments::SegmentGraphOutputs
     node_bars::SegmentGraphOutputs
     minor_edge_shafts::SegmentGraphOutputs
     minor_arrowheads::ArrowheadGraphOutputs
+    edge_images::ImageGraphOutputs
+    node_images::ImageGraphOutputs
     data_limits::Symbol
 end
 
@@ -34,7 +44,7 @@ struct TextGraphOutputs
 end
 
 struct PhyloTextGraphOutputs
-    tip_labels::TextGraphOutputs
+    leaf_labels::TextGraphOutputs
     internal_node_names::TextGraphOutputs
     node_numbers::TextGraphOutputs
     node_labels::TextGraphOutputs
@@ -47,7 +57,7 @@ end
 
 const PLOT_CONFIG_INPUT_SYMBOLS = (
     :useedgelength,
-    :showtiplabel,
+    :showleaflabel,
     :shownodelabel,
     :shownodenumber,
     :showedgelength,
@@ -62,15 +72,18 @@ const PLOT_CONFIG_INPUT_SYMBOLS = (
     :arrowlen,
     :nodelabel,
     :edgelabel,
-    :nodecex,
-    :edgecex,
+    # :nodecex,
+    # :edgecex,
+    :nodefontsize,
+    :edgefontsize,
     :nodelabelcolor,
     :edgelabelcolor,
     :edgenumbercolor,
     :nodelabeladj,
     :edgelabeladj,
-    :tipoffset,
-    :tipcex,
+    :leafoffset,
+    # :leafcex,
+    :leaffontsize,
     :xlim,
     :ylim,
     :style,
@@ -104,6 +117,20 @@ const MINOR_ARROWHEAD_GRAPH_OUTPUTS = ArrowheadGraphOutputs(
     :minor_arrowhead_strokecolors,
     :minor_arrowhead_strokewidth,
 )
+const EDGE_IMAGE_GRAPH_OUTPUTS = ImageGraphOutputs(
+    :edge_image_positions,
+    :edge_image_markers,
+    :edge_image_render_markers,
+    :edge_image_markersizes,
+    :edge_image_marker_offsets,
+)
+const NODE_IMAGE_GRAPH_OUTPUTS = ImageGraphOutputs(
+    :node_image_positions,
+    :node_image_markers,
+    :node_image_render_markers,
+    :node_image_markersizes,
+    :node_image_marker_offsets,
+)
 
 const NON_TEXT_PHYLO_GRAPH_OUTPUT_SYMBOLS = (
     EDGE_SEGMENT_GRAPH_OUTPUTS.points,
@@ -126,11 +153,21 @@ const NON_TEXT_PHYLO_GRAPH_OUTPUT_SYMBOLS = (
     MINOR_ARROWHEAD_GRAPH_OUTPUTS.colors,
     MINOR_ARROWHEAD_GRAPH_OUTPUTS.strokecolors,
     MINOR_ARROWHEAD_GRAPH_OUTPUTS.strokewidth,
+    EDGE_IMAGE_GRAPH_OUTPUTS.positions,
+    EDGE_IMAGE_GRAPH_OUTPUTS.images,
+    EDGE_IMAGE_GRAPH_OUTPUTS.render_markers,
+    EDGE_IMAGE_GRAPH_OUTPUTS.markersizes,
+    EDGE_IMAGE_GRAPH_OUTPUTS.marker_offsets,
+    NODE_IMAGE_GRAPH_OUTPUTS.positions,
+    NODE_IMAGE_GRAPH_OUTPUTS.images,
+    NODE_IMAGE_GRAPH_OUTPUTS.render_markers,
+    NODE_IMAGE_GRAPH_OUTPUTS.markersizes,
+    NODE_IMAGE_GRAPH_OUTPUTS.marker_offsets,
     :data_limits,
 )
 
 const TEXT_GRAPH_OUTPUT_PREFIXES = (
-    :tip_label,
+    :leaf_label,
     :internal_node_name,
     :node_number,
     :node_label,
@@ -156,6 +193,7 @@ const PHYLO_GRAPH_OUTPUT_SYMBOLS = (
     NON_TEXT_PHYLO_GRAPH_OUTPUT_SYMBOLS...,
     TEXT_PHYLO_GRAPH_OUTPUT_SYMBOLS...,
 )
+const NODE_POSITION_TABLE_OUTPUT = :node_position_table
 
 function phylo_graph_output_symbols()::Tuple{Vararg{Symbol}}
     return PHYLO_GRAPH_OUTPUT_SYMBOLS
@@ -187,6 +225,16 @@ function _arrowhead_output_symbols(outputs::ArrowheadGraphOutputs)::NTuple{8, Sy
         outputs.colors,
         outputs.strokecolors,
         outputs.strokewidth,
+    )
+end
+
+function _image_output_symbols(outputs::ImageGraphOutputs)::NTuple{5, Symbol}
+    return (
+        outputs.positions,
+        outputs.images,
+        outputs.render_markers,
+        outputs.markersizes,
+        outputs.marker_offsets,
     )
 end
 
@@ -230,18 +278,18 @@ function _edge_input_symbols(edge)::Vector{Symbol}
     return Symbol[getfield(input, :name) for input in getfield(edge, :inputs)]
 end
 
-function _input_conflict_symbols(plot::PhyloPlot, outputs::Tuple{Vararg{Symbol}})::Vector{Symbol}
+function _input_conflict_symbols(plot::PhylogenyPlot, outputs::Tuple{Vararg{Symbol}})::Vector{Symbol}
     attr = plot.attributes
     return Symbol[output for output in outputs if haskey(attr.inputs, output)]
 end
 
-function _ensure_plot_space_node!(plot::PhyloPlot)::Nothing
+function _ensure_plot_space_node!(plot::PhylogenyPlot)::Nothing
     haskey(plot.attributes, :space) && return nothing
     Makie.ComputePipeline.add_constant!(plot.attributes, :space, :data)
     return nothing
 end
 
-function _release_initial_data_limits_output!(plot::PhyloPlot)::Nothing
+function _release_initial_data_limits_output!(plot::PhylogenyPlot)::Nothing
     attr = plot.attributes
     if !haskey(attr.inputs, :data_limits) || !haskey(attr.outputs, :data_limits)
         return nothing
@@ -260,7 +308,7 @@ end
 
 function _register_outputs_once!(
         callback::Function,
-        plot::PhyloPlot,
+        plot::PhylogenyPlot,
         inputs::Tuple{Vararg{Symbol}},
         outputs::Tuple{Vararg{Symbol}},
     )::Nothing
@@ -297,7 +345,7 @@ end
 
 function _compute_plot_config(
         useedgelength,
-        showtiplabel,
+        showleaflabel,
         shownodelabel,
         shownodenumber,
         showedgelength,
@@ -312,22 +360,25 @@ function _compute_plot_config(
         arrowlen,
         nodelabel,
         edgelabel,
-        nodecex,
-        edgecex,
+        # nodecex,
+        # edgecex,
+        nodefontsize,
+        edgefontsize,
         nodelabelcolor,
         edgelabelcolor,
         edgenumbercolor,
         nodelabeladj,
         edgelabeladj,
-        tipoffset,
-        tipcex,
+        leafoffset,
+        # leafcex,
+        leaffontsize,
         xlim,
         ylim,
         style,
     )::Tuple{Base.RefValue{Any}}
     config = resolve_plot_config(;
         useedgelength,
-        showtiplabel,
+        showleaflabel,
         shownodelabel,
         shownodenumber,
         showedgelength,
@@ -342,15 +393,18 @@ function _compute_plot_config(
         arrowlen,
         nodelabel,
         edgelabel,
-        nodecex,
-        edgecex,
+        # nodecex,
+        # edgecex,
+        nodefontsize,
+        edgefontsize,
         nodelabelcolor,
         edgelabelcolor,
         edgenumbercolor,
         nodelabeladj,
         edgelabeladj,
-        tipoffset,
-        tipcex,
+        leafoffset,
+        # leafcex,
+        leaffontsize,
         xlim,
         ylim,
         style,
@@ -358,47 +412,134 @@ function _compute_plot_config(
     return (_ref_any(config),)
 end
 
-function _compute_plot_network(net)::Tuple{Base.RefValue{Any}}
-    return (_ref_any(prepare_plot_network(net)),)
+function _compute_prepared_phylogeny(
+        phylogeny::AbstractPhylogeny,
+    )::Tuple{Base.RefValue{Any}}
+    return (_ref_any(prepare_for_layout(phylogeny)),)
 end
 
-function _compute_network_geometry(
-        plot_network::PlotNetwork,
-        config::PhyloPlotConfig,
+function _compute_phylogeny_geometry(
+        prepared_phylogeny::PreparedPhylogeny,
+        config::PhylogenyPlotConfig,
     )::Tuple{Base.RefValue{Any}}
-    return (_ref_any(compute_network_geometry(plot_network, config)),)
+    return (_ref_any(compute_phylogeny_geometry(prepared_phylogeny, config)),)
+end
+
+function _compute_node_position_table(
+        prepared_phylogeny::PreparedPhylogeny,
+        geometry::PhylogenyGeometry,
+    )::Tuple{DataFrames.DataFrame}
+    phylogeny = prepared_phylogeny.phylogeny
+    return (
+        DataFrames.DataFrame(
+            number = Int[node_id(current_node) for current_node in nodes(phylogeny)],
+            name = String[node_label(current_node) for current_node in nodes(phylogeny)],
+            isleaf = Bool[
+                is_leaf(phylogeny, current_node) for current_node in nodes(phylogeny)
+            ],
+            x = copy(geometry.node_x),
+            y = copy(geometry.node_y),
+        ),
+    )
 end
 
 function _compute_layout(
-        plot_network::PlotNetwork,
-        config::PhyloPlotConfig,
-        geometry::NetworkGeometry,
+        prepared_phylogeny::PreparedPhylogeny,
+        config::PhylogenyPlotConfig,
+        geometry::PhylogenyGeometry,
     )::Tuple{Base.RefValue{Any}}
-    return (_ref_any(compute_layout(plot_network, config, geometry)),)
+    return (_ref_any(compute_layout(prepared_phylogeny, config, geometry)),)
 end
 
 function _compute_primitive_channels(
-        plot_network::PlotNetwork,
-        config::PhyloPlotConfig,
+        prepared_phylogeny::PreparedPhylogeny,
+        config::PhylogenyPlotConfig,
         layout::LayoutComputation,
     )::Tuple{Base.RefValue{Any}}
-    return (_ref_any(compute_primitive_channels(plot_network, config, layout)),)
+    return (_ref_any(compute_primitive_channels(prepared_phylogeny, config, layout)),)
+end
+
+function _resolve_image_channels_graph!(
+        input_phylogeny::AbstractPhylogeny,
+        prepared_phylogeny::PreparedPhylogeny,
+        layout::LayoutComputation,
+        nodeimages,
+        edgeimages,
+        cache::ImageAssetCache,
+    )::Tuple{Base.RefValue{Any}, Base.RefValue{Any}}
+    channels = resolve_image_channels!(
+        cache,
+        input_phylogeny,
+        prepared_phylogeny,
+        layout,
+        nodeimages,
+        edgeimages,
+    )
+    return (_ref_any(channels.edge_images), _ref_any(channels.node_images))
+end
+
+function _image_channel_base_outputs(
+        channel::ImageChannel,
+    )::NTuple{4, Base.RefValue{Any}}
+    upper, lower = image_probe_positions(channel)
+    return (
+        _ref_any(channel.positions),
+        _ref_any(channel.images),
+        _ref_any(upper),
+        _ref_any(lower),
+    )
+end
+
+const EMPTY_IMAGE_RENDER_MARKER = fill(
+    Makie.RGBA{Makie.N0f8}(0, 0, 0, 0),
+    1,
+    1,
+)
+
+function image_render_markers(
+        images::Vector{NormalizedImageMatrix},
+    )::Vector{NormalizedImageMatrix}
+    # GLMakie treats a typed vector of image markers as a texture-atlas input
+    # and rejects an empty vector. An empty positions vector means this
+    # transparent marker is never drawn, while retaining the marker input's
+    # concrete type for reactive updates.
+    isempty(images) && return NormalizedImageMatrix[EMPTY_IMAGE_RENDER_MARKER]
+    return images
+end
+
+function _compute_image_render_markers(
+        images::Vector{NormalizedImageMatrix},
+    )::Tuple{Base.RefValue{Any}}
+    return (_ref_any(image_render_markers(images)),)
+end
+
+function _compute_image_marker_geometry_outputs(
+        channel::ImageChannel,
+        upper_pixel_positions::AbstractVector,
+        lower_pixel_positions::AbstractVector,
+    )::Tuple{Base.RefValue{Any}, Base.RefValue{Any}}
+    marker_sizes, marker_offsets = compute_image_marker_geometry(
+        channel,
+        upper_pixel_positions,
+        lower_pixel_positions,
+    )
+    return (_ref_any(marker_sizes), _ref_any(marker_offsets))
 end
 
 function _compute_data_limits(channels::PrimitiveChannels)::Tuple{Base.RefValue{Any}}
     return (_ref_any(channels.data_limits),)
 end
 
-function _plot_output_value(plot::PhyloPlot, symbol::Symbol)
+function _plot_output_value(plot::PhylogenyPlot, symbol::Symbol)
     return plot.attributes.outputs[symbol][]
 end
 
-function current_plot_config(plot::PhyloPlot)::PhyloPlotConfig
+function current_plot_config(plot::PhylogenyPlot)::PhylogenyPlotConfig
     input_values = map(symbol -> _plot_output_value(plot, symbol), PLOT_CONFIG_INPUT_SYMBOLS)
     return resolve_plot_config(; NamedTuple{PLOT_CONFIG_INPUT_SYMBOLS}(input_values)...)
 end
 
-function validate_public_plot_limits(plot::PhyloPlot)::Nothing
+function validate_public_plot_limits(plot::PhylogenyPlot)::Nothing
     xlim = _plot_output_value(plot, :xlim)
     ylim = _plot_output_value(plot, :ylim)
     if isnothing(xlim) && isnothing(ylim)
@@ -406,14 +547,14 @@ function validate_public_plot_limits(plot::PhyloPlot)::Nothing
     end
 
     config = current_plot_config(plot)
-    plot_network = prepare_plot_network(_plot_output_value(plot, :net))
-    geometry = compute_network_geometry(plot_network, config)
-    layout = compute_layout(plot_network, config, geometry)
+    prepared_phylogeny = prepare_for_layout(_plot_output_value(plot, :phylogeny))
+    geometry = compute_phylogeny_geometry(prepared_phylogeny, config)
+    layout = compute_layout(prepared_phylogeny, config, geometry)
     compute_data_limits(config, layout.extent)
     return nothing
 end
 
-function Makie.boundingbox(plot::PhyloPlot, space::Symbol = :data)::Makie.Rect3d
+function Makie.boundingbox(plot::PhylogenyPlot, space::Symbol = :data)::Makie.Rect3d
     return Makie.data_limits(plot)
 end
 
@@ -480,8 +621,8 @@ function _text_channel_outputs(channel::TextChannel)::NTuple{6, Base.RefValue{An
     )
 end
 
-function _tip_label_outputs(channels::PrimitiveChannels)::NTuple{6, Base.RefValue{Any}}
-    return _text_channel_outputs(channels.tip_labels)
+function _leaf_label_outputs(channels::PrimitiveChannels)::NTuple{6, Base.RefValue{Any}}
+    return _text_channel_outputs(channels.leaf_labels)
 end
 
 function _internal_node_name_outputs(channels::PrimitiveChannels)::NTuple{6, Base.RefValue{Any}}
@@ -516,53 +657,89 @@ function _edge_number_outputs(channels::PrimitiveChannels)::NTuple{6, Base.RefVa
     return _text_channel_outputs(channels.edge_numbers)
 end
 
-function register_plot_config_node!(plot::PhyloPlot)::Symbol
+function register_plot_config_node!(plot::PhylogenyPlot)::Symbol
     _register_outputs_once!(_compute_plot_config, plot, PLOT_CONFIG_INPUT_SYMBOLS, (:plot_config,))
     return :plot_config
 end
 
-function register_plot_network_node!(plot::PhyloPlot)::Symbol
-    _register_outputs_once!(_compute_plot_network, plot, (:net,), (:plot_network,))
-    return :plot_network
+function register_prepared_phylogeny_node!(plot::PhylogenyPlot)::Symbol
+    _register_outputs_once!(_compute_prepared_phylogeny, plot, (:phylogeny,), (:prepared_phylogeny,))
+    return :prepared_phylogeny
+end
+
+function register_image_asset_cache_node!(plot::PhylogenyPlot)::Symbol
+    cache_node = :image_asset_cache
+    haskey(plot.attributes, cache_node) ||
+        Makie.ComputePipeline.add_constant!(plot.attributes, cache_node, ImageAssetCache())
+    return cache_node
 end
 
 function register_layout_nodes!(
-        plot::PhyloPlot,
+        plot::PhylogenyPlot,
         config_node::Symbol,
-        network_node::Symbol,
+        prepared_phylogeny_node::Symbol,
     )::NamedTuple{(:geometry, :layout), Tuple{Symbol, Symbol}}
     _register_outputs_once!(
-        _compute_network_geometry,
+        _compute_phylogeny_geometry,
         plot,
-        (network_node, config_node),
-        (:network_geometry,),
+        (prepared_phylogeny_node, config_node),
+        (:phylogeny_geometry,),
     )
     _register_outputs_once!(
         _compute_layout,
         plot,
-        (network_node, config_node, :network_geometry),
+        (prepared_phylogeny_node, config_node, :phylogeny_geometry),
         (:layout_computation,),
     )
-    return (geometry = :network_geometry, layout = :layout_computation)
+    return (geometry = :phylogeny_geometry, layout = :layout_computation)
+end
+
+function register_node_position_table_node!(
+        plot::PhylogenyPlot,
+        prepared_phylogeny_node::Symbol,
+        geometry_node::Symbol,
+    )::Symbol
+    _register_outputs_once!(
+        _compute_node_position_table,
+        plot,
+        (prepared_phylogeny_node, geometry_node),
+        (NODE_POSITION_TABLE_OUTPUT,),
+    )
+    return NODE_POSITION_TABLE_OUTPUT
 end
 
 function register_primitive_channel_node!(
-        plot::PhyloPlot,
-        network_node::Symbol,
+        plot::PhylogenyPlot,
+        prepared_phylogeny_node::Symbol,
         config_node::Symbol,
         layout_node::Symbol,
     )::Symbol
     _register_outputs_once!(
         _compute_primitive_channels,
         plot,
-        (network_node, config_node, layout_node),
+        (prepared_phylogeny_node, config_node, layout_node),
         (:primitive_channels,),
     )
     return :primitive_channels
 end
 
+function register_image_channel_nodes!(
+        plot::PhylogenyPlot,
+        prepared_phylogeny_node::Symbol,
+        layout_node::Symbol,
+    )::NamedTuple{(:edge_images, :node_images), Tuple{Symbol, Symbol}}
+    cache_node = register_image_asset_cache_node!(plot)
+    _register_outputs_once!(
+        _resolve_image_channels_graph!,
+        plot,
+        (:phylogeny, prepared_phylogeny_node, layout_node, :nodeimages, :edgeimages, cache_node),
+        (:edge_image_channel, :node_image_channel),
+    )
+    return (edge_images = :edge_image_channel, node_images = :node_image_channel)
+end
+
 function register_data_limits_node!(
-        plot::PhyloPlot,
+        plot::PhylogenyPlot,
         primitive_channels_node::Symbol,
     )::Symbol
     _register_outputs_once!(
@@ -575,33 +752,56 @@ function register_data_limits_node!(
 end
 
 function _register_phylo_intermediate_nodes!(
-        plot::PhyloPlot,
+        plot::PhylogenyPlot,
     )::NamedTuple{
-        (:config, :network, :geometry, :layout, :primitive_channels, :data_limits),
-        NTuple{6, Symbol},
+        (
+            :config,
+            :phylogeny,
+            :geometry,
+            :layout,
+            :node_positions,
+            :primitive_channels,
+            :edge_images,
+            :node_images,
+            :data_limits,
+        ),
+        NTuple{9, Symbol},
     }
     config_node = register_plot_config_node!(plot)
-    network_node = register_plot_network_node!(plot)
-    layout_nodes = register_layout_nodes!(plot, config_node, network_node)
+    prepared_phylogeny_node = register_prepared_phylogeny_node!(plot)
+    layout_nodes = register_layout_nodes!(plot, config_node, prepared_phylogeny_node)
+    node_position_table_node = register_node_position_table_node!(
+        plot,
+        prepared_phylogeny_node,
+        layout_nodes.geometry,
+    )
     primitive_channels_node = register_primitive_channel_node!(
         plot,
-        network_node,
+        prepared_phylogeny_node,
         config_node,
+        layout_nodes.layout,
+    )
+    image_channel_nodes = register_image_channel_nodes!(
+        plot,
+        prepared_phylogeny_node,
         layout_nodes.layout,
     )
     data_limits_node = register_data_limits_node!(plot, primitive_channels_node)
     return (
         config = config_node,
-        network = network_node,
+        phylogeny = prepared_phylogeny_node,
         geometry = layout_nodes.geometry,
         layout = layout_nodes.layout,
+        node_positions = node_position_table_node,
         primitive_channels = primitive_channels_node,
+        edge_images = image_channel_nodes.edge_images,
+        node_images = image_channel_nodes.node_images,
         data_limits = data_limits_node,
     )
 end
 
 function register_segment_output_nodes!(
-        plot::PhyloPlot,
+        plot::PhylogenyPlot,
         primitive_channels_node::Symbol,
     )::NamedTuple{
         (:edge_segments, :node_bars, :minor_edge_shafts),
@@ -633,7 +833,7 @@ function register_segment_output_nodes!(
 end
 
 function register_arrowhead_output_nodes!(
-        plot::PhyloPlot,
+        plot::PhylogenyPlot,
         primitive_channels_node::Symbol,
     )::ArrowheadGraphOutputs
     _register_outputs_once!(
@@ -673,24 +873,87 @@ function register_arrowhead_output_nodes!(
     return MINOR_ARROWHEAD_GRAPH_OUTPUTS
 end
 
-function register_primitive_graph_outputs!(plot::PhyloPlot)::PhyloGraphOutputs
+
+function register_image_output_nodes!(
+        plot::PhylogenyPlot,
+        channel_node::Symbol,
+        outputs::ImageGraphOutputs,
+        prefix::Symbol,
+    )::ImageGraphOutputs
+    upper_positions = Symbol(prefix, "_upper_positions")
+    lower_positions = Symbol(prefix, "_lower_positions")
+    upper_pixel_positions = Symbol(prefix, "_upper_pixel_positions")
+    lower_pixel_positions = Symbol(prefix, "_lower_pixel_positions")
+    _register_outputs_once!(
+        _image_channel_base_outputs,
+        plot,
+        (channel_node,),
+        (outputs.positions, outputs.images, upper_positions, lower_positions),
+    )
+    _register_outputs_once!(
+        _compute_image_render_markers,
+        plot,
+        (outputs.images,),
+        (outputs.render_markers,),
+    )
+    _ensure_plot_space_node!(plot)
+    Makie.register_projected_positions!(
+        plot,
+        Makie.Point3f;
+        input_space = :space,
+        input_name = upper_positions,
+        output_name = upper_pixel_positions,
+        output_space = :pixel,
+    )
+    Makie.register_projected_positions!(
+        plot,
+        Makie.Point3f;
+        input_space = :space,
+        input_name = lower_positions,
+        output_name = lower_pixel_positions,
+        output_space = :pixel,
+    )
+    _register_outputs_once!(
+        _compute_image_marker_geometry_outputs,
+        plot,
+        (channel_node, upper_pixel_positions, lower_pixel_positions),
+        (outputs.markersizes, outputs.marker_offsets),
+    )
+    return outputs
+end
+
+function register_primitive_graph_outputs!(plot::PhylogenyPlot)::PhyloGraphOutputs
     intermediate_nodes = _register_phylo_intermediate_nodes!(plot)
     segment_outputs = register_segment_output_nodes!(plot, intermediate_nodes.primitive_channels)
     arrowhead_outputs = register_arrowhead_output_nodes!(plot, intermediate_nodes.primitive_channels)
+    edge_image_outputs = register_image_output_nodes!(
+        plot,
+        intermediate_nodes.edge_images,
+        EDGE_IMAGE_GRAPH_OUTPUTS,
+        :edge_image,
+    )
+    node_image_outputs = register_image_output_nodes!(
+        plot,
+        intermediate_nodes.node_images,
+        NODE_IMAGE_GRAPH_OUTPUTS,
+        :node_image,
+    )
     return PhyloGraphOutputs(
         segment_outputs.edge_segments,
         segment_outputs.node_bars,
         segment_outputs.minor_edge_shafts,
         arrowhead_outputs,
+        edge_image_outputs,
+        node_image_outputs,
         intermediate_nodes.data_limits,
     )
 end
 
 function register_text_output_nodes!(
-        plot::PhyloPlot,
+        plot::PhylogenyPlot,
         primitive_channels_node::Symbol,
     )::PhyloTextGraphOutputs
-    tip_labels = _text_graph_outputs(:tip_label)
+    leaf_labels = _text_graph_outputs(:leaf_label)
     internal_node_names = _text_graph_outputs(:internal_node_name)
     node_numbers = _text_graph_outputs(:node_number)
     node_labels = _text_graph_outputs(:node_label)
@@ -701,10 +964,10 @@ function register_text_output_nodes!(
     edge_numbers = _text_graph_outputs(:edge_number)
 
     _register_outputs_once!(
-        _tip_label_outputs,
+        _leaf_label_outputs,
         plot,
         (primitive_channels_node,),
-        _text_output_symbols(tip_labels),
+        _text_output_symbols(leaf_labels),
     )
     _register_outputs_once!(
         _internal_node_name_outputs,
@@ -756,7 +1019,7 @@ function register_text_output_nodes!(
     )
 
     return PhyloTextGraphOutputs(
-        tip_labels,
+        leaf_labels,
         internal_node_names,
         node_numbers,
         node_labels,
@@ -768,12 +1031,12 @@ function register_text_output_nodes!(
     )
 end
 
-function register_text_graph_outputs!(plot::PhyloPlot)::PhyloTextGraphOutputs
+function register_text_graph_outputs!(plot::PhylogenyPlot)::PhyloTextGraphOutputs
     intermediate_nodes = _register_phylo_intermediate_nodes!(plot)
     return register_text_output_nodes!(plot, intermediate_nodes.primitive_channels)
 end
 
-function register_phylo_graph!(plot::PhyloPlot)::NamedTuple{
+function register_phylo_graph!(plot::PhylogenyPlot)::NamedTuple{
         (:primitive_outputs, :text_outputs),
         Tuple{PhyloGraphOutputs, PhyloTextGraphOutputs},
     }
