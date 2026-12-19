@@ -1,7 +1,6 @@
-# Authors
+# Contributors
 
-- Cecile Ane <cecile.ane@wisc.edu>
+- Cecile Ane
 - Jeet Sukumaran <jeetsukumaran@gmail.com>
 - Matthew Andres Moreno <morenoma@umich.edu>
 - Deloris Franklin <dfranklin1403@gmail.com>
-

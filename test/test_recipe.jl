@@ -1,24 +1,5 @@
-function _capture_network_snapshot(net::HybridNetwork)
-    return (
-        rooti=net.rooti,
-        isrooted=net.isrooted,
-        node_numbers=[node.number for node in net.node],
-        preorder_numbers=[node.number for node in net.vec_node],
-        edge_state=[
-            (
-                number=edge.number,
-                parent=PhyloNetworks.getparent(edge).number,
-                child=PhyloNetworks.getchild(edge).number,
-                ischild1=edge.ischild1,
-                containroot=hasfield(typeof(edge), :containroot) ? getfield(edge, :containroot) : nothing,
-                hybrid=edge.hybrid,
-                ismajor=edge.ismajor,
-                length=edge.length,
-                gamma=edge.gamma,
-            ) for edge in net.edge
-        ],
-    )
-end
+_capture_phylogeny_snapshot(phylogeny::AbstractPhylogeny) =
+    _native_phylogeny_snapshot(phylogeny)
 
 function _plot_data_limits(plot)
     limits = Makie.data_limits(plot)
@@ -33,77 +14,83 @@ function _plot_colorbuffer(figure)
     # copy() is required: colorbuffer reuses an internal buffer across calls on the
     # same figure, so without copy the caller holds a reference to live memory that
     # gets overwritten by the next colorbuffer call.
-    return copy(Makie.colorbuffer(figure; backend=CairoMakie))
+    return copy(Makie.colorbuffer(figure; backend = CairoMakie))
 end
 
-@testset "PhyloPlot recipe" begin
+@testset "PhylogenyPlot recipe" begin
     CairoMakie.activate!()
 
-    PhyloPlot = getfield(PhyloMakie, :PhyloPlot)
+    PhylogenyPlot = getfield(PhyloMakie, :PhylogenyPlot)
 
     render_case = FIXTURE_CORPUS.render_regression_cases.gamma_and_edgecolor
     render_kwargs = (
-        useedgelength=true,
-        showgamma=true,
-        edgecolor=Dict(render_case.edgecolor_overrides),
-        defaultedgecolor=render_case.defaultedgecolor,
-        edgewidth=Dict(render_case.edgewidth_overrides),
-        style=:fulltree,
+        useedgelength = true,
+        showgamma = true,
+        edgecolor = Dict(render_case.edgecolor_overrides),
+        defaultedgecolor = render_case.defaultedgecolor,
+        edgewidth = Dict(render_case.edgewidth_overrides),
+        style = :fulltree,
     )
 
-    @testset "plot() and phyloplot() dispatch to PhyloPlot and produce identical output" begin
-        plot_surface = Makie.plot(readnewick(render_case.newick); render_kwargs...)
-        convenience_surface = phyloplot(readnewick(render_case.newick); render_kwargs...)
+    @testset "plot() and phylogenyplot() dispatch to PhylogenyPlot and produce identical output" begin
+        plot_surface = Makie.plot(parsephylogeny(NewickFormat(), render_case.newick); render_kwargs...)
+        convenience_surface = phylogenyplot(parsephylogeny(NewickFormat(), render_case.newick); render_kwargs...)
 
-        @test plot_surface.plot isa PhyloPlot
-        @test convenience_surface.plot isa PhyloPlot
+        @test plot_surface.plot isa PhylogenyPlot
+        @test convenience_surface.plot isa PhylogenyPlot
         @test _plot_colorbuffer(plot_surface.figure) ==
             _plot_colorbuffer(convenience_surface.figure)
     end
 
-    @testset "plot!() and phyloplot!() dispatch to PhyloPlot and produce identical output" begin
-        plot_figure = Figure(size=(640, 400))
+    @testset "phylogenyplot accepts a Newick string literal" begin
+        surface = phylogenyplot(newick"(A, (B, C));")
+        @test surface isa Makie.FigureAxisPlot
+        @test surface.plot isa PhylogenyPlot
+    end
+
+    @testset "plot!() and phylogenyplot!() dispatch to PhylogenyPlot and produce identical output" begin
+        plot_figure = Figure(size = (640, 400))
         plot_axis = Axis(plot_figure[1, 1])
         hidedecorations!(plot_axis)
         hidespines!(plot_axis)
-        plot_surface = Makie.plot!(plot_axis, readnewick(render_case.newick); render_kwargs...)
+        plot_surface = Makie.plot!(plot_axis, parsephylogeny(NewickFormat(), render_case.newick); render_kwargs...)
 
-        convenience_figure = Figure(size=(640, 400))
+        convenience_figure = Figure(size = (640, 400))
         convenience_axis = Axis(convenience_figure[1, 1])
         hidedecorations!(convenience_axis)
         hidespines!(convenience_axis)
-        convenience_surface = phyloplot!(
+        convenience_surface = phylogenyplot!(
             convenience_axis,
-            readnewick(render_case.newick);
+            parsephylogeny(NewickFormat(), render_case.newick);
             render_kwargs...,
         )
 
-        @test plot_surface isa PhyloPlot
-        @test convenience_surface isa PhyloPlot
+        @test plot_surface isa PhylogenyPlot
+        @test convenience_surface isa PhylogenyPlot
         @test _plot_colorbuffer(plot_figure) == _plot_colorbuffer(convenience_figure)
     end
 
-    @testset "Input network is not mutated by any plotting call" begin
+    @testset "Input phylogeny is not mutated by any plotting call" begin
         surfaces = (
-            net -> Makie.plot(net; useedgelength=true, style=:fulltree),
-            net -> phyloplot(net; useedgelength=true, style=:fulltree),
-            net -> begin
+            phylogeny -> Makie.plot(phylogeny; useedgelength = true, style = :fulltree),
+            phylogeny -> phylogenyplot(phylogeny; useedgelength = true, style = :fulltree),
+            phylogeny -> begin
                 figure = Figure()
                 axis = Axis(figure[1, 1])
-                Makie.plot!(axis, net; useedgelength=true, style=:fulltree)
+                Makie.plot!(axis, phylogeny; useedgelength = true, style = :fulltree)
             end,
-            net -> begin
+            phylogeny -> begin
                 figure = Figure()
                 axis = Axis(figure[1, 1])
-                phyloplot!(axis, net; useedgelength=true, style=:fulltree)
+                phylogenyplot!(axis, phylogeny; useedgelength = true, style = :fulltree)
             end,
         )
 
         for surface in surfaces
-            network = readnewick(render_case.newick)
-            before = _capture_network_snapshot(network)
-            surface(network)
-            @test _capture_network_snapshot(network) == before
+            phylogeny = parsephylogeny(NewickFormat(), render_case.newick)
+            before = _capture_phylogeny_snapshot(phylogeny)
+            surface(phylogeny)
+            @test isequal(_capture_phylogeny_snapshot(phylogeny), before)
         end
     end
 
@@ -114,18 +101,18 @@ end
         edgelabel =
             _render_fixture_dataframe(FIXTURE_CORPUS.annotation_rows.edgelabel_filtered_rows)
         limit_surface = Makie.plot(
-            readnewick(annotation_case.newick);
-            useedgelength=true,
-            shownodelabel=true,
-            shownodenumber=true,
-            showedgelength=true,
-            showedgenumber=true,
-            showgamma=true,
-            nodelabel=nodelabel,
-            edgelabel=edgelabel,
-            xlim=annotation_case.xlim,
-            ylim=annotation_case.ylim,
-            style=:majortree,
+            parsephylogeny(NewickFormat(), annotation_case.newick);
+            useedgelength = true,
+            shownodelabel = true,
+            shownodenumber = true,
+            showedgelength = true,
+            showedgenumber = true,
+            showgamma = true,
+            nodelabel = nodelabel,
+            edgelabel = edgelabel,
+            xlim = annotation_case.xlim,
+            ylim = annotation_case.ylim,
+            style = :majortree,
         )
 
         @test _plot_data_limits(limit_surface.plot)[1] == annotation_case.xlim
@@ -133,7 +120,7 @@ end
         @test !isempty(_plot_colorbuffer(limit_surface.figure))
 
         x_limit_error = try
-            Makie.plot(readnewick(annotation_case.newick); xlim=[1.0, 2.0, 3.0])
+            Makie.plot(parsephylogeny(NewickFormat(), annotation_case.newick); xlim = [1.0, 2.0, 3.0])
             nothing
         catch err
             err
@@ -144,7 +131,7 @@ end
         @test !occursin("ResolveException", sprint(showerror, x_limit_error))
 
         y_limit_error = try
-            phyloplot(readnewick(annotation_case.newick); ylim=(1.0,))
+            phylogenyplot(parsephylogeny(NewickFormat(), annotation_case.newick); ylim = (1.0,))
             nothing
         catch err
             err
@@ -158,20 +145,20 @@ end
     @testset "Integration: full pipeline renders without error" begin
         @testset ":simple_tree_no_hybrid" begin
             scenario = FIXTURE_CORPUS.accepted_design_scenarios.simple_tree_no_hybrid
-            surface = Makie.plot(readnewick(scenario.newick); style=:fulltree)
+            surface = Makie.plot(parsephylogeny(NewickFormat(), scenario.newick); style = :fulltree)
 
             @test surface isa Makie.FigureAxisPlot
-            @test surface.plot isa PhyloPlot
+            @test surface.plot isa PhylogenyPlot
             @test !isempty(_plot_colorbuffer(surface.figure))
         end
 
         @testset ":single_reticulation_gamma and :showgamma_rendering" begin
             scenario = FIXTURE_CORPUS.accepted_design_scenarios.single_reticulation_gamma
             surface = Makie.plot(
-                readnewick(scenario.newick);
-                useedgelength=true,
-                showgamma=true,
-                style=:fulltree,
+                parsephylogeny(NewickFormat(), scenario.newick);
+                useedgelength = true,
+                showgamma = true,
+                style = :fulltree,
             )
 
             @test surface isa Makie.FigureAxisPlot
@@ -181,9 +168,9 @@ end
         @testset ":style_distinction_fulltree_vs_majortree" begin
             scenario = FIXTURE_CORPUS.accepted_design_scenarios.style_distinction_fulltree_vs_majortree
             fulltree_surface =
-                Makie.plot(readnewick(scenario.newick); useedgelength=true, style=:fulltree)
+                Makie.plot(parsephylogeny(NewickFormat(), scenario.newick); useedgelength = true, style = :fulltree)
             majortree_surface =
-                Makie.plot(readnewick(scenario.newick); useedgelength=true, style=:majortree)
+                Makie.plot(parsephylogeny(NewickFormat(), scenario.newick); useedgelength = true, style = :majortree)
 
             @test _plot_colorbuffer(fulltree_surface.figure) !=
                 _plot_colorbuffer(majortree_surface.figure)
@@ -196,12 +183,12 @@ end
             edgelabel =
                 _render_fixture_dataframe(FIXTURE_CORPUS.annotation_rows.edgelabel_filtered_rows)
             surface = Makie.plot(
-                readnewick(annotation_case.newick);
+                parsephylogeny(NewickFormat(), annotation_case.newick);
                 annotation_case.attribute_kwargs...,
-                nodelabel=nodelabel,
-                edgelabel=edgelabel,
-                xlim=annotation_case.xlim,
-                ylim=annotation_case.ylim,
+                nodelabel = nodelabel,
+                edgelabel = edgelabel,
+                xlim = annotation_case.xlim,
+                ylim = annotation_case.ylim,
             )
 
             @test _plot_data_limits(surface.plot)[1] == annotation_case.xlim
@@ -212,10 +199,10 @@ end
 
     @testset "Reactivity: attribute changes propagate without re-creating the plot" begin
         CairoMakie.activate!()
-        # Hybrid network required: style=:fulltree vs :majortree is only visually
+        # A reticulation is required: style=:fulltree vs :majortree is only visually
         # distinct when minor (hybrid) edges are present.
-        net = readnewick("(((A:.2,(B:.1)#H1:.1::0.9):.1,(C:.11,#H1:.01::0.1):.19):.1,D:.4);")
-        surface = Makie.plot(net; style = :fulltree)
+        phylogeny = parsephylogeny(NewickFormat(), "(((A:.2,(B:.1)#H1:.1::0.9):.1,(C:.11,#H1:.01::0.1):.19):.1,D:.4);")
+        surface = Makie.plot(phylogeny; style = :fulltree)
         plot_handle = surface.plot
 
         before_color = _plot_colorbuffer(surface.figure)
@@ -228,19 +215,22 @@ end
         after_style = _plot_colorbuffer(surface.figure)
         @test before_style != after_style
 
-        net2 = readnewick("((A:1,(B:0.5)#H1:0.5):1,(#H1:0.5,C:1):1);")
-        before_net = _plot_colorbuffer(surface.figure)
-        Makie.update!(plot_handle; arg1 = net2)
-        after_net = _plot_colorbuffer(surface.figure)
-        @test before_net != after_net
+        replacement_phylogeny = parsephylogeny(
+            NewickFormat(),
+            "((A:1,(B:0.5)#H1:0.5):1,(#H1:0.5,C:1):1);",
+        )
+        before_replacement = _plot_colorbuffer(surface.figure)
+        Makie.update!(plot_handle; arg1 = replacement_phylogeny)
+        after_replacement = _plot_colorbuffer(surface.figure)
+        @test before_replacement != after_replacement
 
-        @test plot_handle isa PhyloPlot
+        @test plot_handle isa PhylogenyPlot
     end
 
-    @testset "Two networks can be plotted on separate axes in the same figure" begin
+    @testset "Two phylogenies can be plotted on separate axes in the same figure" begin
         scenario = FIXTURE_CORPUS.accepted_design_scenarios.composable_dual_axes
 
-        figure = Figure(size=(900, 360))
+        figure = Figure(size = (900, 360))
         left_axis = Axis(figure[1, 1])
         right_axis = Axis(figure[1, 2])
         hidedecorations!(left_axis)
@@ -250,17 +240,17 @@ end
 
         left_plot = Makie.plot!(
             left_axis,
-            readnewick(scenario.newicks[1]);
-            useedgelength=true,
-            showgamma=true,
-            style=:fulltree,
+            parsephylogeny(NewickFormat(), scenario.newicks[1]);
+            useedgelength = true,
+            showgamma = true,
+            style = :fulltree,
         )
-        right_plot = phyloplot!(
+        right_plot = phylogenyplot!(
             right_axis,
-            readnewick(scenario.newicks[2]);
-            useedgelength=true,
-            showedgenumber=true,
-            style=:majortree,
+            parsephylogeny(NewickFormat(), scenario.newicks[2]);
+            useedgelength = true,
+            showedgenumber = true,
+            style = :majortree,
         )
 
         left_limits = _plot_data_limits(left_plot)
