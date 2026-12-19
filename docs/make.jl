@@ -1,7 +1,6 @@
 import CairoMakie
 import DataFrames
 import PhyloMakie
-import PhyloNetworks
 using Documenter: DocMeta, HTML, deploydocs, makedocs
 
 CairoMakie.activate!()
@@ -9,7 +8,7 @@ CairoMakie.activate!()
 DocMeta.setdocmeta!(
     PhyloMakie,
     :DocTestSetup,
-    :(using CairoMakie, DataFrames, PhyloMakie, PhyloNetworks);
+    :(using CairoMakie, DataFrames, PhyloMakie);
     recursive = true,
 )
 
@@ -23,9 +22,11 @@ makedocs(
         "Manual" => [
             "Installation" => "man/installation.md",
             "Getting started" => "man/getting_started.md",
+            "Working with PhyloNetworks" => "man/phylonetworks.md",
             "Untangling edges" => "man/untangling_edges.md",
             "Better edges" => "man/better_edges.md",
             "Adding data" => "man/adding_data.md",
+            "Example scripts" => "man/examples.md",
         ],
         "Library" => [
             "Public API" => "lib/public.md",
@@ -35,7 +36,7 @@ makedocs(
 )
 
 deploydocs(
-    repo = "github.com/jeetsukumaran/PhyloMakie.jl.git",
+    repo = "github.com/JuliaPhylo/PhyloMakie.jl.git",
     push_preview = true,
     devbranch = "main",
 )

@@ -12,41 +12,28 @@ function _contract_child_ids(plot)::Vector{UInt}
 end
 
 function _contract_children(plot)::NamedTuple
-    @test length(plot.plots) == 13
+    @test length(plot.plots) == 15
     return (
-        edge_segments=plot.plots[1],
-        node_bars=plot.plots[2],
-        minor_edge_shafts=plot.plots[3],
-        minor_arrowheads=plot.plots[4],
-        tip_labels=plot.plots[5],
-        internal_node_names=plot.plots[6],
-        node_numbers=plot.plots[7],
-        node_labels=plot.plots[8],
-        edge_labels=plot.plots[9],
-        edge_lengths=plot.plots[10],
-        minor_gamma_labels=plot.plots[11],
-        major_gamma_labels=plot.plots[12],
-        edge_numbers=plot.plots[13],
+        edge_segments = plot.plots[1],
+        node_bars = plot.plots[2],
+        minor_edge_shafts = plot.plots[3],
+        minor_arrowheads = plot.plots[4],
+        edge_images = plot.plots[5],
+        node_images = plot.plots[6],
+        leaf_labels = plot.plots[7],
+        internal_node_names = plot.plots[8],
+        node_numbers = plot.plots[9],
+        node_labels = plot.plots[10],
+        edge_labels = plot.plots[11],
+        edge_lengths = plot.plots[12],
+        minor_gamma_labels = plot.plots[13],
+        major_gamma_labels = plot.plots[14],
+        edge_numbers = plot.plots[15],
     )
 end
 
-function _contract_network_snapshot(net::PhyloNetworks.HybridNetwork)
-    return (
-        rooti=net.rooti,
-        isrooted=net.isrooted,
-        preorder_numbers=[node.number for node in net.vec_node],
-        edge_state=[
-            (
-                number=edge.number,
-                parent=PhyloNetworks.getparent(edge).number,
-                child=PhyloNetworks.getchild(edge).number,
-                ischild1=edge.ischild1,
-                containroot=hasfield(typeof(edge), :containroot) ?
-                    getfield(edge, :containroot) : nothing,
-            ) for edge in net.edge
-        ],
-    )
-end
+_contract_phylogeny_snapshot(phylogeny::AbstractPhylogeny) =
+    _native_phylogeny_snapshot(phylogeny)
 
 function _repeat_each(values::AbstractVector{T})::Vector{T} where {T}
     repeated = Vector{T}(undef, 2 * length(values))
@@ -57,13 +44,21 @@ function _repeat_each(values::AbstractVector{T})::Vector{T} where {T}
     return repeated
 end
 
-function _expected_contract_fontsizes(scale::Real, count::Integer)
-    return fill(getfield(PhyloMakie, :DEFAULT_TEXT_SIZE) * Float32(scale), count)
+# function _expected_contract_fontsizes(scale::Real, count::Integer)
+#     return fill(getfield(PhyloMakie, :DEFAULT_TEXT_SIZE) * Float32(scale), count)
+# end
+#
+# function _expected_contract_fontsizes(scales::AbstractVector, count::Integer)
+#     text_size = getfield(PhyloMakie, :DEFAULT_TEXT_SIZE)
+#     return Float32[text_size * Float32(scales[mod1(index, length(scales))]) for index in 1:count]
+# end
+
+function _expected_contract_fontsizes(fontsize::Real, count::Integer)
+    return fill(Float32(fontsize), count)
 end
 
-function _expected_contract_fontsizes(scales::AbstractVector, count::Integer)
-    text_size = getfield(PhyloMakie, :DEFAULT_TEXT_SIZE)
-    return Float32[text_size * Float32(scales[mod1(index, length(scales))]) for index in 1:count]
+function _expected_contract_fontsizes(fontsizes::AbstractVector, count::Integer)
+    return Float32[Float32(fontsizes[mod1(index, length(fontsizes))]) for index in 1:count]
 end
 
 function _expected_default_contract_fontsizes(count::Integer)
@@ -72,48 +67,48 @@ end
 
 function _assert_public_surface_rendered(surface)
     @test surface isa Makie.FigureAxisPlot
-    @test isa(surface.plot, getfield(PhyloMakie, :PhyloPlot))
+    @test isa(surface.plot, getfield(PhyloMakie, :PhylogenyPlot))
     @test !isempty(_render_colorbuffer(surface.figure))
     return nothing
 end
 
 @testset "Public render contracts" begin
     CairoMakie.activate!()
-    PhyloPlot = getfield(PhyloMakie, :PhyloPlot)
+    PhylogenyPlot = getfield(PhyloMakie, :PhylogenyPlot)
 
-    @testset "Public surface matrix returns live PhyloPlot handles" begin
+    @testset "Public surface matrix returns live PhylogenyPlot handles" begin
         render_case = FIXTURE_CORPUS.render_regression_cases.gamma_and_edgecolor
         render_kwargs = (
-            useedgelength=true,
-            showgamma=true,
-            edgecolor=Dict(render_case.edgecolor_overrides),
-            defaultedgecolor=render_case.defaultedgecolor,
-            edgewidth=Dict(render_case.edgewidth_overrides),
-            style=:fulltree,
+            useedgelength = true,
+            showgamma = true,
+            edgecolor = Dict(render_case.edgecolor_overrides),
+            defaultedgecolor = render_case.defaultedgecolor,
+            edgewidth = Dict(render_case.edgewidth_overrides),
+            style = :fulltree,
         )
 
-        plot_surface = Makie.plot(readnewick(render_case.newick); render_kwargs...)
-        convenience_surface = phyloplot(readnewick(render_case.newick); render_kwargs...)
+        plot_surface = Makie.plot(parsephylogeny(NewickFormat(), render_case.newick); render_kwargs...)
+        convenience_surface = phylogenyplot(parsephylogeny(NewickFormat(), render_case.newick); render_kwargs...)
         _assert_public_surface_rendered(plot_surface)
         _assert_public_surface_rendered(convenience_surface)
         @test _render_colorbuffer(plot_surface.figure) ==
             _render_colorbuffer(convenience_surface.figure)
 
-        plot_figure = Figure(size=(640, 400))
+        plot_figure = Figure(size = (640, 400))
         plot_axis = Axis(plot_figure[1, 1])
         hidedecorations!(plot_axis)
         hidespines!(plot_axis)
-        plot_handle = Makie.plot!(plot_axis, readnewick(render_case.newick); render_kwargs...)
+        plot_handle = Makie.plot!(plot_axis, parsephylogeny(NewickFormat(), render_case.newick); render_kwargs...)
 
-        convenience_figure = Figure(size=(640, 400))
+        convenience_figure = Figure(size = (640, 400))
         convenience_axis = Axis(convenience_figure[1, 1])
         hidedecorations!(convenience_axis)
         hidespines!(convenience_axis)
         convenience_handle =
-            phyloplot!(convenience_axis, readnewick(render_case.newick); render_kwargs...)
+            phylogenyplot!(convenience_axis, parsephylogeny(NewickFormat(), render_case.newick); render_kwargs...)
 
-        @test plot_handle isa PhyloPlot
-        @test convenience_handle isa PhyloPlot
+        @test plot_handle isa PhylogenyPlot
+        @test convenience_handle isa PhylogenyPlot
         @test !isempty(_render_colorbuffer(plot_figure))
         @test _render_colorbuffer(plot_figure) == _render_colorbuffer(convenience_figure)
     end
@@ -131,12 +126,12 @@ end
         dotted_case = _public_render_case(
             render_cases.style_fulltree.newick;
             render_cases.style_fulltree.attribute_kwargs...,
-            minorlinetype=3,
+            minorlinetype = 3,
         )
         blank_case = _public_render_case(
             render_cases.style_fulltree.newick;
             render_cases.style_fulltree.attribute_kwargs...,
-            minorlinetype="blank",
+            minorlinetype = "blank",
         )
 
         @test fulltree_case.config.style == :fulltree
@@ -156,8 +151,8 @@ end
         @test dotted_arrowhead_meshes == dotted_case.plot[:minor_arrowhead_pixel_meshes][]
         @test any(dotted_arrowhead_meshes) do polygon
             metrics = _arrowhead_pixel_metrics(polygon)
-            return isapprox(metrics.length, 8.0f0; atol=0.25f0) &&
-                isapprox(metrics.width, 6.4f0; atol=0.25f0)
+            return isapprox(metrics.length, 8.0f0; atol = 0.25f0) &&
+                isapprox(metrics.width, 6.4f0; atol = 0.25f0)
         end
 
         blank_children = _contract_children(blank_case.plot)
@@ -179,9 +174,9 @@ end
         case = _public_render_case(
             render_case.newick;
             render_case.attribute_kwargs...,
-            edgecolor=edgecolor,
-            defaultedgecolor=render_case.defaultedgecolor,
-            edgewidth=edgewidth,
+            edgecolor = edgecolor,
+            defaultedgecolor = render_case.defaultedgecolor,
+            edgewidth = edgewidth,
         )
 
         expected_edgecolors = Makie.RGBAf[]
@@ -189,12 +184,14 @@ end
         expected_edgewidths = Float32[]
         expected_minor_edgewidths = Float32[]
         fallback_color = _rgba(render_case.defaultedgecolor)
-        for edge in case.network.edge
-            resolved_color = _rgba(get(edgecolor, edge.number, render_case.defaultedgecolor))
-            resolved_width = Float32(get(edgewidth, edge.number, 1.0))
+        for current_edge in edges(case.phylogeny)
+            resolved_color = _rgba(
+                get(edgecolor, edge_id(current_edge), render_case.defaultedgecolor),
+            )
+            resolved_width = Float32(get(edgewidth, edge_id(current_edge), 1.0))
             push!(expected_edgecolors, resolved_color)
             push!(expected_edgewidths, resolved_width)
-            if !edge.ismajor
+            if !is_major(current_edge)
                 push!(expected_minor_edgecolors, resolved_color)
                 push!(expected_minor_edgewidths, resolved_width)
             end
@@ -207,7 +204,7 @@ end
         @test case.channels.minor_edge_shafts.linewidths ==
             _repeat_each(expected_minor_edgewidths)
         @test case.channels.node_bars.colors ==
-            _repeat_each(fill(fallback_color, case.network.numnodes))
+            _repeat_each(fill(fallback_color, node_count(case.phylogeny)))
 
         expected_minor_gamma_color = fill(
             _rgba(case.config.minorhybridedgecolor),
@@ -236,13 +233,16 @@ end
         scalar_case = _public_render_case(
             render_case.newick;
             render_case.attribute_kwargs...,
-            nodelabel=node_labels,
-            edgelabel=edge_labels,
-            xlim=render_case.xlim,
-            ylim=render_case.ylim,
-            tipcex=4.0,
-            nodecex=3.0,
-            edgecex=2.0,
+            nodelabel = node_labels,
+            edgelabel = edge_labels,
+            xlim = render_case.xlim,
+            ylim = render_case.ylim,
+            # leafcex = 4.0,
+            # nodecex = 3.0,
+            # edgecex = 2.0,
+            leaffontsize = 24.0,
+            nodefontsize = 20.0,
+            edgefontsize = 28.0,
         )
 
         node_data = scalar_case.layout.annotations.node_data
@@ -256,45 +256,45 @@ end
         @test _render_limits_tuple(Makie.data_limits(scalar_case.plot))[2] == render_case.ylim
         @test Makie.data_limits(scalar_case.plot) == scalar_case.channels.data_limits
 
-        @test scalar_case.channels.tip_labels.fontsizes ==
-            _expected_contract_fontsizes(4.0, length(scalar_case.channels.tip_labels.strings))
+        @test scalar_case.channels.leaf_labels.fontsizes ==
+            _expected_contract_fontsizes(24.0, length(scalar_case.channels.leaf_labels.strings))
         @test scalar_case.channels.internal_node_names.fontsizes ==
             _expected_contract_fontsizes(
-                4.0,
-                length(scalar_case.channels.internal_node_names.strings),
-            )
+            24.0,
+            length(scalar_case.channels.internal_node_names.strings),
+        )
         @test scalar_case.channels.node_numbers.fontsizes ==
             _expected_default_contract_fontsizes(
-                length(scalar_case.channels.node_numbers.strings),
-            )
+            length(scalar_case.channels.node_numbers.strings),
+        )
         @test scalar_case.channels.node_labels.fontsizes ==
-            _expected_contract_fontsizes(3.0, length(scalar_case.channels.node_labels.strings))
+            _expected_contract_fontsizes(20.0, length(scalar_case.channels.node_labels.strings))
         @test scalar_case.channels.edge_labels.fontsizes ==
-            _expected_contract_fontsizes(2.0, length(scalar_case.channels.edge_labels.strings))
+            _expected_contract_fontsizes(28.0, length(scalar_case.channels.edge_labels.strings))
         @test scalar_case.channels.edge_lengths.fontsizes ==
             _expected_default_contract_fontsizes(
-                length(scalar_case.channels.edge_lengths.strings),
-            )
+            length(scalar_case.channels.edge_lengths.strings),
+        )
         @test scalar_case.channels.minor_gamma_labels.fontsizes ==
             _expected_default_contract_fontsizes(
-                length(scalar_case.channels.minor_gamma_labels.strings),
-            )
+            length(scalar_case.channels.minor_gamma_labels.strings),
+        )
         @test scalar_case.channels.major_gamma_labels.fontsizes ==
             _expected_default_contract_fontsizes(
-                length(scalar_case.channels.major_gamma_labels.strings),
-            )
+            length(scalar_case.channels.major_gamma_labels.strings),
+        )
         @test scalar_case.channels.edge_numbers.fontsizes ==
             _expected_default_contract_fontsizes(
-                length(scalar_case.channels.edge_numbers.strings),
-            )
+            length(scalar_case.channels.edge_numbers.strings),
+        )
 
-        @test scalar_case.channels.tip_labels.strings == String.(node_data[leaf_rows, :name])
-        @test scalar_case.channels.tip_labels.positions ==
+        @test scalar_case.channels.leaf_labels.strings == String.(node_data[leaf_rows, :name])
+        @test scalar_case.channels.leaf_labels.positions ==
             _node_channel_positions(
-                scalar_case.layout,
-                leaf_rows;
-                x_offset=scalar_case.config.tipoffset,
-            )
+            scalar_case.layout,
+            leaf_rows;
+            x_offset = scalar_case.config.leafoffset,
+        )
         @test scalar_case.channels.internal_node_names.strings ==
             String.(node_data[internal_rows, :name])
         @test scalar_case.channels.internal_node_names.positions ==
@@ -326,36 +326,48 @@ end
         vector_case = _public_render_case(
             render_case.newick;
             render_case.attribute_kwargs...,
-            nodelabel=node_labels,
-            tipcex=[0.5, 1.0, 1.5],
-            nodecex=[0.75, 1.25],
+            nodelabel = node_labels,
+            # leafcex = [0.5, 1.0, 1.5],
+            # nodecex = [0.75, 1.25],
+            leaffontsize = [8.0, 16.0, 24.0],
+            nodefontsize = [12.0, 20.0],
         )
-        @test vector_case.channels.tip_labels.fontsizes ==
+        @test vector_case.channels.leaf_labels.fontsizes ==
             _expected_contract_fontsizes(
-                [0.5, 1.0, 1.5],
-                length(vector_case.channels.tip_labels.strings),
-            )
+            [8.0, 16.0, 24.0],
+            length(vector_case.channels.leaf_labels.strings),
+        )
         @test vector_case.channels.internal_node_names.fontsizes ==
             _expected_contract_fontsizes(
-                [0.5, 1.0, 1.5],
-                length(vector_case.channels.internal_node_names.strings),
-            )
+            [8.0, 16.0, 24.0],
+            length(vector_case.channels.internal_node_names.strings),
+        )
         @test vector_case.channels.node_labels.fontsizes ==
             _expected_contract_fontsizes(
-                [0.75, 1.25],
-                length(vector_case.channels.node_labels.strings),
-            )
-
-        documented_edgecex_case = _public_render_case(
-            "(A,((B,#H1),(C,(D)#H1)));";
-            edgelabel=DataFrame(edge=[1, 2], label=["edge number 1", "edge # 2"]),
-            edgecex=[0.9, 1.1],
+            [12.0, 20.0],
+            length(vector_case.channels.node_labels.strings),
         )
-        @test documented_edgecex_case.channels.edge_labels.fontsizes ==
+
+        # documented_edgecex_case = _public_render_case(
+        #     "(A,((B,#H1),(C,(D)#H1)));";
+        #     edgelabel = DataFrame(edge = [1, 2], label = ["edge number 1", "edge # 2"]),
+        #     edgecex = [0.9, 1.1],
+        # )
+        # @test documented_edgecex_case.channels.edge_labels.fontsizes ==
+        #     _expected_contract_fontsizes(
+        #     [0.9, 1.1],
+        #     length(documented_edgecex_case.channels.edge_labels.strings),
+        # )
+        documented_edgefontsize_case = _public_render_case(
+            "(A,((B,#H1),(C,(D)#H1)));";
+            edgelabel = DataFrame(edge = [1, 2], label = ["edge number 1", "edge # 2"]),
+            edgefontsize = [14.4, 17.6],
+        )
+        @test documented_edgefontsize_case.channels.edge_labels.fontsizes ==
             _expected_contract_fontsizes(
-                [0.9, 1.1],
-                length(documented_edgecex_case.channels.edge_labels.strings),
-            )
+            [14.4, 17.6],
+            length(documented_edgefontsize_case.channels.edge_labels.strings),
+        )
     end
 
     @testset "Coordinate query functions agree with rendered channels" begin
@@ -363,8 +375,8 @@ end
         case = _public_render_case(
             render_case.newick;
             render_case.attribute_kwargs...,
-            xlim=render_case.xlim,
-            ylim=render_case.ylim,
+            xlim = render_case.xlim,
+            ylim = render_case.ylim,
         )
 
         node_table = node_positions(case.plot)
@@ -380,53 +392,53 @@ end
 
         internal_node_positions = Makie.Point2f[
             Makie.Point2f(Float32(row.x), Float32(row.y))
-            for row in eachrow(node_table) if !row.isleaf
+                for row in eachrow(node_table) if !row.isleaf
         ]
         @test internal_node_positions == case.channels.internal_node_names.positions
 
         minor_gamma_positions = Makie.Point2f[
             Makie.Point2f(Float32(row.x), Float32(row.y))
-            for row in eachrow(edge_table) if row.ishybrid && !row.ismajor
+                for row in eachrow(edge_table) if row.ishybrid && !row.ismajor
         ]
         @test minor_gamma_positions == case.channels.minor_gamma_labels.positions
 
         major_gamma_positions = Makie.Point2f[
             Makie.Point2f(Float32(row.x), Float32(row.y))
-            for row in eachrow(edge_table) if row.ishybrid && row.ismajor
+                for row in eachrow(edge_table) if row.ishybrid && row.ismajor
         ]
         @test major_gamma_positions == case.channels.major_gamma_labels.positions
     end
 
     @testset "Public updates preserve child identity and caller-owned networks" begin
         render_case = FIXTURE_CORPUS.render_regression_cases.style_fulltree
-        surface = Makie.plot(readnewick(render_case.newick); render_case.attribute_kwargs...)
+        surface = Makie.plot(parsephylogeny(NewickFormat(), render_case.newick); render_case.attribute_kwargs...)
         plot = surface.plot
         children = _contract_children(plot)
         original_child_ids = _contract_child_ids(plot)
 
         before_color = _render_colorbuffer(surface.figure)
-        Makie.update!(plot; edgecolor="firebrick")
+        Makie.update!(plot; edgecolor = "firebrick")
         after_color = _render_colorbuffer(surface.figure)
         @test after_color != before_color
         @test _contract_child_ids(plot) == original_child_ids
         @test children.edge_segments.color[] == plot[:edge_segment_colors][]
 
         before_widths = copy(children.edge_segments.linewidth[])
-        Makie.update!(plot; edgewidth=4.0)
+        Makie.update!(plot; edgewidth = 4.0)
         @test _contract_child_ids(plot) == original_child_ids
         @test children.edge_segments.linewidth[] != before_widths
         @test children.edge_segments.linewidth[] == plot[:edge_segment_linewidths][]
 
-        new_net = readnewick(FIXTURE_CORPUS.render_regression_cases.style_majortree.newick)
-        before_network = _contract_network_snapshot(new_net)
-        Makie.update!(plot; arg1=new_net)
+        new_phylogeny = parsephylogeny(NewickFormat(), FIXTURE_CORPUS.render_regression_cases.style_majortree.newick)
+        before_phylogeny = _contract_phylogeny_snapshot(new_phylogeny)
+        Makie.update!(plot; arg1 = new_phylogeny)
         @test _contract_child_ids(plot) == original_child_ids
-        @test _contract_network_snapshot(new_net) == before_network
-        @test plot[:plot_network][].net !== new_net
+        @test isequal(_contract_phylogeny_snapshot(new_phylogeny), before_phylogeny)
+        @test plot[:prepared_phylogeny][].phylogeny === new_phylogeny
 
-        Makie.update!(plot; showtiplabel=false, minorlinetype="blank")
+        Makie.update!(plot; showleaflabel = false, minorlinetype = "blank")
         @test _contract_child_ids(plot) == original_child_ids
-        @test children.tip_labels[1][] == Makie.Point2f[]
+        @test children.leaf_labels[1][] == Makie.Point2f[]
         @test children.minor_edge_shafts[1][] == Makie.Point2f[]
         @test children.minor_arrowheads[1][] == getfield(PhyloMakie, :ArrowheadPixelPolygon)[]
     end
