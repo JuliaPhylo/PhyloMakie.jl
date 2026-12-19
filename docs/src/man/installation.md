@@ -3,29 +3,37 @@
 PhyloMakie is a Julia package. Install Julia first, then install PhyloMakie in
 the Julia package manager.
 
-PhyloMakie is not currently registered in the Julia General registry. Install
-it directly from GitHub:
+Install PhyloMakie from the Julia General registry:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/jeetsukumaran/PhyloMakie.jl")
+Pkg.add("PhyloMakie")
 ```
 
-PhyloMakie depends on Makie and PhyloNetworks. Examples in this manual also use
-CairoMakie for static rendering:
+## Choose a Makie backend
+
+Makie backends render and display the plots. This manual uses CairoMakie for
+static figures and PNG, SVG, or PDF files. Add it to the same Julia environment
+as PhyloMakie:
 
 ```julia
 using Pkg
-Pkg.add([
-    "CairoMakie",
-    "PhyloNetworks",
-])
+Pkg.add("CairoMakie")
 ```
 
-Load the packages needed for most examples with:
+Load the packages needed for the manual examples with:
 
 ```julia
 using CairoMakie
 using PhyloMakie
-using PhyloNetworks
 ```
+
+For interactive desktop windows, install `GLMakie` with `Pkg.add("GLMakie")`
+and use `using GLMakie` in place of `using CairoMakie`. Both backends make
+Makie's plotting functions and types available. Makie's
+[backend guide](https://docs.makie.org/stable/explanations/backends/backends)
+describes their display requirements and output formats.
+
+Continue with [Getting started](@ref) for a first plot and an introduction to
+Makie's figures and axes. To run the repository's complete scripts, follow
+the environment setup in [Example scripts](@ref).

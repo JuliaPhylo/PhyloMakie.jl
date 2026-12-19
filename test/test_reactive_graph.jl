@@ -6,7 +6,7 @@ const REACTIVE_GRAPH_ALT_NEWICK =
 function _reactive_plot(; kwargs...)
     CairoMakie.activate!()
     surface = Makie.plot(
-        readnewick(REACTIVE_GRAPH_NEWICK);
+        parsephylogeny(NewickFormat(), REACTIVE_GRAPH_NEWICK);
         useedgelength = true,
         showgamma = true,
         style = :fulltree,
@@ -19,29 +19,6 @@ function _registered_reactive_plot(; kwargs...)
     plot = _reactive_plot(; kwargs...)
     outputs = getfield(PhyloMakie, :register_phylo_graph!)(plot)
     return plot, outputs
-end
-
-function _reactive_network_snapshot(net::PhyloNetworks.HybridNetwork)
-    return (
-        rooti = net.rooti,
-        isrooted = net.isrooted,
-        node_numbers = [node.number for node in net.node],
-        preorder_numbers = [node.number for node in net.vec_node],
-        edge_state = [
-            (
-                number = edge.number,
-                parent = PhyloNetworks.getparent(edge).number,
-                child = PhyloNetworks.getchild(edge).number,
-                ischild1 = edge.ischild1,
-                containroot = hasfield(typeof(edge), :containroot) ?
-                    getfield(edge, :containroot) : nothing,
-                hybrid = edge.hybrid,
-                ismajor = edge.ismajor,
-                length = edge.length,
-                gamma = edge.gamma,
-            ) for edge in net.edge
-        ],
-    )
 end
 
 function _reactive_limits_tuple(rect::Makie.Rect3d)
@@ -109,6 +86,29 @@ function _assert_arrowhead_meshes_match_projected_shafts(plot, outputs)::Nothing
     return nothing
 end
 
+function _assert_image_outputs_match_channel(
+        plot,
+        outputs,
+        channel,
+        prefix::Symbol,
+    )::Nothing
+    @test plot[outputs.positions][] == channel.positions
+    @test plot[outputs.images][] == channel.images
+    image_render_markers = getfield(PhyloMakie, :image_render_markers)
+    @test plot[outputs.render_markers][] == image_render_markers(channel.images)
+    upper_pixel_positions = plot[Symbol(prefix, "_upper_pixel_positions")][]
+    lower_pixel_positions = plot[Symbol(prefix, "_lower_pixel_positions")][]
+    compute_geometry = getfield(PhyloMakie, :compute_image_marker_geometry)
+    expected_sizes, expected_offsets = compute_geometry(
+        channel,
+        upper_pixel_positions,
+        lower_pixel_positions,
+    )
+    @test plot[outputs.markersizes][] == expected_sizes
+    @test plot[outputs.marker_offsets][] == expected_offsets
+    return nothing
+end
+
 function _assert_text_outputs_match_channel(plot, outputs, channel)::Nothing
     @test plot[outputs.positions][] == channel.positions
     @test plot[outputs.strings][] == channel.strings
@@ -148,9 +148,21 @@ function _assert_all_outputs_match_channels(plot, outputs)::Nothing
         primitive_outputs.minor_arrowheads,
         channels.minor_arrowheads,
     )
+    _assert_image_outputs_match_channel(
+        plot,
+        primitive_outputs.edge_images,
+        plot[:edge_image_channel][],
+        :edge_image,
+    )
+    _assert_image_outputs_match_channel(
+        plot,
+        primitive_outputs.node_images,
+        plot[:node_image_channel][],
+        :node_image,
+    )
     @test plot[primitive_outputs.data_limits][] == channels.data_limits
 
-    _assert_text_outputs_match_channel(plot, text_outputs.tip_labels, channels.tip_labels)
+    _assert_text_outputs_match_channel(plot, text_outputs.leaf_labels, channels.leaf_labels)
     _assert_text_outputs_match_channel(
         plot,
         text_outputs.internal_node_names,
@@ -175,16 +187,23 @@ function _assert_all_outputs_match_channels(plot, outputs)::Nothing
 end
 
 function _reactive_annotation_inputs()
-    net = readnewick(REACTIVE_GRAPH_NEWICK)
+    phylogeny = parsephylogeny(NewickFormat(), REACTIVE_GRAPH_NEWICK)
     return (
-        nodelabel = DataFrame(node = [first(net.node).number], label = ["node label"]),
-        edgelabel = DataFrame(edge = [first(net.edge).number], label = ["edge label"]),
+        nodelabel = DataFrame(
+            node = [node_id(first(nodes(phylogeny)))],
+            label = ["node label"],
+        ),
+        edgelabel = DataFrame(
+            edge = [edge_id(first(edges(phylogeny)))],
+            label = ["edge label"],
+        ),
     )
 end
 
 @testset "Reactive graph registration" begin
     SegmentGraphOutputs = getfield(PhyloMakie, :SegmentGraphOutputs)
     ArrowheadGraphOutputs = getfield(PhyloMakie, :ArrowheadGraphOutputs)
+    ImageGraphOutputs = getfield(PhyloMakie, :ImageGraphOutputs)
     PhyloGraphOutputs = getfield(PhyloMakie, :PhyloGraphOutputs)
     TextGraphOutputs = getfield(PhyloMakie, :TextGraphOutputs)
     PhyloTextGraphOutputs = getfield(PhyloMakie, :PhyloTextGraphOutputs)
@@ -192,39 +211,49 @@ end
     register_phylo_graph! = getfield(PhyloMakie, :register_phylo_graph!)
     _register_phylo_intermediate_nodes! =
         getfield(PhyloMakie, :_register_phylo_intermediate_nodes!)
-    PhyloPlot = getfield(PhyloMakie, :PhyloPlot)
+    PhylogenyPlot = getfield(PhyloMakie, :PhylogenyPlot)
 
     @testset "output-node inventory and channel field mapping" begin
         plot, outputs = _registered_reactive_plot()
         repeated_outputs = register_phylo_graph!(plot)
 
-        @test hasmethod(register_phylo_graph!, Tuple{PhyloPlot})
-        @test hasmethod(_register_phylo_intermediate_nodes!, Tuple{PhyloPlot})
+        @test hasmethod(register_phylo_graph!, Tuple{PhylogenyPlot})
+        @test hasmethod(_register_phylo_intermediate_nodes!, Tuple{PhylogenyPlot})
         @test !hasmethod(register_phylo_graph!, Tuple{Makie.Plot})
         @test !hasmethod(_register_phylo_intermediate_nodes!, Tuple{Makie.Plot})
         @test outputs == repeated_outputs
         @test outputs.primitive_outputs isa PhyloGraphOutputs
         @test outputs.primitive_outputs.edge_segments isa SegmentGraphOutputs
         @test outputs.primitive_outputs.minor_arrowheads isa ArrowheadGraphOutputs
+        @test outputs.primitive_outputs.edge_images isa ImageGraphOutputs
+        @test outputs.primitive_outputs.node_images isa ImageGraphOutputs
         @test outputs.text_outputs isa PhyloTextGraphOutputs
-        @test outputs.text_outputs.tip_labels isa TextGraphOutputs
+        @test outputs.text_outputs.leaf_labels isa TextGraphOutputs
 
         required_symbols = phylo_graph_output_symbols()
-        @test length(required_symbols) == 75
+        @test length(required_symbols) == 85
         @test allunique(required_symbols)
         @test all(symbol -> haskey(plot.attributes.outputs, symbol), required_symbols)
         @test !(:minor_arrowhead_pixel_startpoints in required_symbols)
         @test !(:minor_arrowhead_pixel_endpoints in required_symbols)
         @test outputs.primitive_outputs.minor_arrowheads.meshes ==
             :minor_arrowhead_pixel_meshes
+        @test outputs.primitive_outputs.edge_images.render_markers ==
+            :edge_image_render_markers
+        @test outputs.primitive_outputs.node_images.render_markers ==
+            :node_image_render_markers
         @test all(
             symbol -> haskey(plot.attributes.outputs, symbol),
             (
                 :plot_config,
-                :plot_network,
-                :network_geometry,
+                :prepared_phylogeny,
+                :phylogeny_geometry,
                 :layout_computation,
+                :node_position_table,
                 :primitive_channels,
+                :edge_image_channel,
+                :node_image_channel,
+                :image_asset_cache,
                 :data_limits,
                 :minor_arrowhead_pixel_startpoints,
                 :minor_arrowhead_pixel_endpoints,
@@ -249,7 +278,7 @@ end
 
     @testset "hidden layers keep typed empty final nodes" begin
         plot, outputs = _registered_reactive_plot(
-            showtiplabel = false,
+            showleaflabel = false,
             shownodelabel = false,
             minorlinetype = "blank",
         )
@@ -264,19 +293,19 @@ end
         @test plot[outputs.primitive_outputs.minor_arrowheads.meshes][] ==
             getfield(PhyloMakie, :ArrowheadPixelPolygon)[]
         @test plot[outputs.primitive_outputs.minor_arrowheads.colors][] == Makie.RGBAf[]
-        _assert_text_outputs_empty(plot, outputs.text_outputs.tip_labels)
+        _assert_text_outputs_empty(plot, outputs.text_outputs.leaf_labels)
         _assert_text_outputs_empty(plot, outputs.text_outputs.internal_node_names)
     end
 
     @testset "arrowhead meshes follow projected pixel positions" begin
-        figure = Figure(size=(900, 300))
+        figure = Figure(size = (900, 300))
         axis = Axis(figure[1, 1])
         plot = Makie.plot!(
             axis,
-            readnewick(REACTIVE_GRAPH_NEWICK);
-            useedgelength=true,
-            showgamma=true,
-            style=:fulltree,
+            parsephylogeny(NewickFormat(), REACTIVE_GRAPH_NEWICK);
+            useedgelength = true,
+            showgamma = true,
+            style = :fulltree,
         )
         outputs = register_phylo_graph!(plot).primitive_outputs.minor_arrowheads
 
@@ -300,14 +329,14 @@ end
     end
 
     @testset "arrowhead projection follows plot model transforms" begin
-        figure = Figure(size=(600, 400))
+        figure = Figure(size = (600, 400))
         axis = Axis(figure[1, 1])
         plot = Makie.plot!(
             axis,
-            readnewick(REACTIVE_GRAPH_NEWICK);
-            useedgelength=true,
-            showgamma=true,
-            style=:fulltree,
+            parsephylogeny(NewickFormat(), REACTIVE_GRAPH_NEWICK);
+            useedgelength = true,
+            showgamma = true,
+            style = :fulltree,
         )
         outputs = register_phylo_graph!(plot).primitive_outputs.minor_arrowheads
 
@@ -343,9 +372,9 @@ end
 
         single_group_cases = (
             (
-                label = "tip labels",
-                update = (showtiplabel = false,),
-                select = text_outputs -> text_outputs.tip_labels,
+                label = "leaf labels",
+                update = (showleaflabel = false,),
+                select = text_outputs -> text_outputs.leaf_labels,
             ),
             (
                 label = "internal node names",
@@ -434,26 +463,26 @@ end
         @test after_limits != before_limits
         @test _reactive_limits_tuple(after_limits) == ((0.0, 5.0), (-1.0, 4.0))
 
-        Makie.update!(plot; showtiplabel = false)
-        @test plot[outputs.text_outputs.tip_labels.positions][] == Makie.Point2f[]
-        @test plot[outputs.text_outputs.tip_labels.strings][] == String[]
-        @test plot[outputs.text_outputs.tip_labels.colors][] == Makie.RGBAf[]
-        @test plot[outputs.text_outputs.tip_labels.fontsizes][] == Float32[]
+        Makie.update!(plot; showleaflabel = false)
+        @test plot[outputs.text_outputs.leaf_labels.positions][] == Makie.Point2f[]
+        @test plot[outputs.text_outputs.leaf_labels.strings][] == String[]
+        @test plot[outputs.text_outputs.leaf_labels.colors][] == Makie.RGBAf[]
+        @test plot[outputs.text_outputs.leaf_labels.fontsizes][] == Float32[]
     end
 
-    @testset "Makie.update! with arg1 preserves caller-owned networks" begin
+    @testset "Makie.update! preserves caller-owned phylogenies" begin
         plot, outputs = _registered_reactive_plot()
         before_points = copy(plot[outputs.primitive_outputs.edge_segments.points][])
 
-        new_net = readnewick(REACTIVE_GRAPH_ALT_NEWICK)
-        before_snapshot = _reactive_network_snapshot(new_net)
-        Makie.update!(plot; arg1 = new_net)
+        new_phylogeny = parsephylogeny(NewickFormat(), REACTIVE_GRAPH_ALT_NEWICK)
+        before_snapshot = _native_phylogeny_snapshot(new_phylogeny)
+        Makie.update!(plot; arg1 = new_phylogeny)
 
         after_points = plot[outputs.primitive_outputs.edge_segments.points][]
-        prepared_network = plot[:plot_network][]
+        prepared_phylogeny = plot[:prepared_phylogeny][]
         @test after_points != before_points
-        @test _reactive_network_snapshot(new_net) == before_snapshot
-        @test prepared_network.net !== new_net
-        @test !isempty(prepared_network.net.vec_node)
+        @test isequal(_native_phylogeny_snapshot(new_phylogeny), before_snapshot)
+        @test prepared_phylogeny.phylogeny === new_phylogeny
+        @test !isempty(prepared_phylogeny.preorder)
     end
 end
