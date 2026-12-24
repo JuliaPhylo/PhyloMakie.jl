@@ -35,6 +35,9 @@ const SUPPORTED_PHYLOGENY_PLOT_ATTRIBUTES = (
     :xlim,
     :ylim,
     :style,
+    :curved,
+    :bend,
+    :nodeplacement,
 )
 
 struct PhylogenyPlotConfig{
@@ -91,6 +94,9 @@ struct PhylogenyPlotConfig{
     xlim::TXLimits
     ylim::TYLimits
     style::Symbol
+    curved::Symbol
+    bend::Float64
+    nodeplacement::Symbol
 end
 
 function _normalize_dataframe(table::AbstractDataFrame)::DataFrame
@@ -159,7 +165,17 @@ function resolve_plot_config(;
         xlim = nothing,
         ylim = nothing,
         style::Symbol = :fulltree,
+        curved::Symbol = :none,
+        bend::Real = 0.3,
+        nodeplacement::Symbol = :child_midpoint,
     )::PhylogenyPlotConfig
+    curved in (:none, :minor, :both) ||
+        throw(ArgumentError("curved must be :none, :minor, or :both"))
+    nodeplacement in (:child_midpoint, :descendant_weighted) ||
+        throw(ArgumentError("nodeplacement must be :child_midpoint or :descendant_weighted"))
+    resolved_bend = Float64(bend)
+    isfinite(resolved_bend) && resolved_bend >= 0 ||
+        throw(ArgumentError("bend must be finite and nonnegative"))
     _resolve_edgewidth_mode(edgewidth)
     resolved_style = _normalize_style(style)
     resolved_arrowlen =
@@ -199,6 +215,9 @@ function resolve_plot_config(;
         xlim,
         ylim,
         resolved_style,
+        curved,
+        resolved_bend,
+        nodeplacement,
     )
 end
 
@@ -242,5 +261,8 @@ function with_plot_config_limits(config::PhylogenyPlotConfig, xlim, ylim)::Phylo
         xlim,
         ylim,
         config.style,
+        config.curved,
+        config.bend,
+        config.nodeplacement,
     )
 end

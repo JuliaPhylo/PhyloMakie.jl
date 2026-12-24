@@ -175,14 +175,12 @@ function compute_edge_annotation_positions(
     positions = Vector{Makie.Point2f}(undef, edge_count(phylogeny))
     minor_edge_index = 1
     for (current_edge_index, current_edge) in enumerate(edges(phylogeny))
-        x = (geometry.edge_x_lo[current_edge_index] + geometry.edge_x_hi[current_edge_index]) / 2
-        y = (geometry.edge_y_lo[current_edge_index] + geometry.edge_y_hi[current_edge_index]) / 2
+        path = geometry.edge_paths[current_edge_index]
         if style === :majortree && !is_major(current_edge)
-            x = (geometry.arrow_x_lo[minor_edge_index] + geometry.arrow_x_hi[minor_edge_index]) / 2
-            y = (geometry.arrow_y_lo[minor_edge_index] + geometry.arrow_y_hi[minor_edge_index]) / 2
+            path = geometry.minor_edge_paths[minor_edge_index]
             minor_edge_index += 1
         end
-        positions[current_edge_index] = Makie.Point2f(x, y)
+        positions[current_edge_index] = edge_path_anchor(path)
     end
     return positions
 end

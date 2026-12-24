@@ -19,6 +19,75 @@ phylogeny = parsephylogeny(NewickFormat(), "(A,((B,#H1),(C,(D)#H1)));")
 plot(phylogeny; style = :majortree)
 ```
 
+## Curved hybrid edges
+
+`curved = :minor` curves minor hybrid edges; `curved = :both` also curves
+major hybrid edges. Ordinary tree edges stay straight. Both settings work
+with `style = :fulltree` and `style = :majortree`. The default,
+`curved = :none`, retains straight edges.
+
+```@example better_edges
+figure = Figure(size = (900, 320))
+for (column, curvature) in enumerate((:none, :minor, :both))
+    axis = Axis(figure[1, column], title = "curved = $curvature")
+    hidedecorations!(axis)
+    hidespines!(axis)
+    plot!(axis, phylogeny; style = :majortree, curved = curvature,
+        arrowlen = 0.1, showgamma = true)
+end
+figure
+```
+
+Curved major hybrid edges attach at the parent node's position. Arrowheads
+follow the direction of the curve and retain their size in pixels when the
+axis is resized or zoomed. `arrowlen` applies to minor hybrid edges and, with
+`curved = :both`, major hybrid edges. Its existing defaults are unchanged:
+`0.1` for `:fulltree` and `0` for `:majortree`; set it explicitly to show arrows
+in major-tree plots.
+
+`bend = 0.3` controls the downward offset of the control point for an otherwise
+horizontal minor hybrid curve, in y data units. The curve itself reaches half
+that offset at its center. Use `bend = 0` to leave such edges horizontal.
+This option does not change the shape of diagonal curves. Vertical edges
+remain straight.
+
+Edge labels, edge images, and [`edge_positions`](@ref PhyloMakie.edge_positions) share the curve's
+annotation anchor, at the horizontal midpoint. Under `:fulltree`, a minor
+edge's annotation stays on its horizontal, length-bearing segment.
+
+## Internal-node placement
+
+`nodeplacement = :descendant_weighted` centers an internal node over its
+descendant leaves. For an ordinary tree, its y coordinate is the mean of those
+leaves' y coordinates. The default, `nodeplacement = :child_midpoint`, places
+it halfway between the lowest and highest immediate child positions.
+
+```@example better_edges
+tree = parsephylogeny(NewickFormat(), "(A,(B,(C,D)));")
+figure = Figure(size = (760, 320))
+for (column, placement) in enumerate((:child_midpoint, :descendant_weighted))
+    axis = Axis(figure[1, column], title = string(placement))
+    hidedecorations!(axis)
+    hidespines!(axis)
+    plot!(axis, tree; nodeplacement = placement)
+end
+figure
+```
+
+In a network's major-tree layout, weights follow major edges. An internal node
+with only minor outgoing edges occupies its own vertical slot with weight 1.
+In full-tree layouts, each minor-edge corner also contributes weight 1.
+Weights do not use edge lengths or inheritance probabilities.
+
+Placement and curvature are independent. They can be combined at construction
+or changed on an existing plot:
+
+```@example better_edges
+surface = plot(phylogeny; style = :majortree, arrowlen = 0.1)
+update!(surface.plot; curved = :both, nodeplacement = :descendant_weighted)
+surface
+```
+
 ## Using edge lengths
 
 We can use `useedgelength = true` to draw a plot that uses the network's edge

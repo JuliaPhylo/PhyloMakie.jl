@@ -12,6 +12,13 @@ struct SegmentChannel{TLineStyle}
     linestyle::TLineStyle
 end
 
+struct PathChannel{TLineStyle}
+    points::Vector{Makie.Point2f}
+    colors::Vector{Makie.RGBAf}
+    linewidths::Vector{Float32}
+    linestyle::TLineStyle
+end
+
 struct TextChannel{TAlign, TFont}
     positions::Vector{Makie.Point2f}
     strings::Vector{String}
@@ -28,6 +35,7 @@ struct ArrowheadSpecChannel
     source_indices::Vector{Int}
     startpoints::Vector{Makie.Point2f}
     endpoints::Vector{Makie.Point2f}
+    directionpoints::Vector{Makie.Point2f}
     tiplengths::Vector{Float32}
     tipwidths::Vector{Float32}
 end
@@ -50,7 +58,7 @@ struct PrimitiveChannels{
     edge_segments::TEdgeSegments
     node_bars::TNodeBars
     minor_edge_shafts::TMinorShafts
-    minor_arrowheads::TArrowheads
+    hybrid_arrowheads::TArrowheads
     leaf_labels::TLeafLabels
     internal_node_names::TInternalNames
     node_numbers::TNodeNumbers
@@ -200,6 +208,31 @@ function _segment_channel(
     return SegmentChannel(points, repeat(colors, inner = 2), repeat(linewidths, inner = 2), linestyle)
 end
 
+function _path_channel(
+        paths::AbstractVector{EdgePath},
+        colors::AbstractVector{Makie.RGBAf},
+        linewidths::AbstractVector{<:Real},
+        linestyle,
+        render_visible::Bool = true,
+    )::PathChannel
+    points = Makie.Point2f[]
+    point_colors = Makie.RGBAf[]
+    point_widths = Float32[]
+    if render_visible
+        for i in eachindex(paths)
+            if !isempty(points)
+                push!(points, Makie.Point2f(NaN))
+                push!(point_colors, colors[i])
+                push!(point_widths, linewidths[i])
+            end
+            append!(points, paths[i].points)
+            append!(point_colors, fill(colors[i], length(paths[i].points)))
+            append!(point_widths, fill(Float32(linewidths[i]), length(paths[i].points)))
+        end
+    end
+    return PathChannel(points, point_colors, point_widths, linestyle)
+end
+
 function compute_segment_channels(
         prepared_phylogeny::PreparedPhylogeny,
         config::PhylogenyPlotConfig,
@@ -208,35 +241,23 @@ function compute_segment_channels(
     geometry = layout.geometry
     colors = compute_edge_colors(prepared_phylogeny, config)
     widths = compute_edge_widths(prepared_phylogeny, config)
-    edge_points = compute_segment_points(
-        geometry.edge_x_lo,
-        geometry.edge_x_hi,
-        geometry.edge_y_lo,
-        geometry.edge_y_hi,
-    )
     node_bar_points = compute_segment_points(
         geometry.node_x,
         geometry.node_x,
         geometry.node_y_lo,
         geometry.node_y_hi,
     )
-    minor_edge_points = compute_segment_points(
-        geometry.arrow_x_lo,
-        geometry.arrow_x_hi,
-        geometry.arrow_y_lo,
-        geometry.arrow_y_hi,
-    )
     minor_edge_style = compute_minor_edge_style(config.minorlinetype)
     return (
-        edge_segments = _segment_channel(edge_points, colors.edgecolors, widths.edgewidths, :solid),
+        edge_segments = _path_channel(geometry.edge_paths, colors.edgecolors, widths.edgewidths, :solid),
         node_bars = _segment_channel(
             node_bar_points,
             fill(colors.defaultedgecolor, length(geometry.node_x)),
             fill(DEFAULT_NODE_BAR_WIDTH, length(geometry.node_x)),
             :solid,
         ),
-        minor_edge_shafts = _segment_channel(
-            minor_edge_points,
+        minor_edge_shafts = _path_channel(
+            geometry.minor_edge_paths,
             colors.minor_edgecolors,
             widths.minor_edgewidths,
             minor_edge_style.linestyle,
@@ -260,23 +281,15 @@ function compute_arrowhead_metrics(
     return (tiplengths = tiplengths, tipwidths = tipwidths)
 end
 
-function _segment_startpoints(channel::SegmentChannel)::Vector{Makie.Point2f}
-    return Makie.Point2f[channel.points[index] for index in 1:2:length(channel.points)]
-end
-
-function _segment_endpoints(channel::SegmentChannel)::Vector{Makie.Point2f}
-    return Makie.Point2f[channel.points[index] for index in 2:2:length(channel.points)]
-end
-
 function compute_arrowhead_channel(
-        minor_edge_points::SegmentChannel,
+        paths::AbstractVector{EdgePath},
         colors::AbstractVector{Makie.RGBAf},
         tiplengths::AbstractVector{<:Real},
         tipwidths::AbstractVector{<:Real},
         render_visible::Bool,
     )::ArrowheadSpecChannel
-    startpoints = _segment_startpoints(minor_edge_points)
-    endpoints = _segment_endpoints(minor_edge_points)
+    startpoints = Makie.Point2f[path.startpoint for path in paths]
+    endpoints = Makie.Point2f[path.endpoint for path in paths]
     typed_tiplengths = Float32.(tiplengths)
     typed_tipwidths = Float32.(tipwidths)
     if !render_visible || isempty(startpoints)
@@ -285,6 +298,7 @@ function compute_arrowhead_channel(
             Makie.RGBAf[],
             DEFAULT_ARROW_STROKEWIDTH,
             Int[],
+            Makie.Point2f[],
             Makie.Point2f[],
             Makie.Point2f[],
             Float32[],
@@ -296,6 +310,7 @@ function compute_arrowhead_channel(
     render_source_indices = Int[]
     render_startpoints = Makie.Point2f[]
     render_endpoints = Makie.Point2f[]
+    render_directionpoints = Makie.Point2f[]
     render_tiplengths = Float32[]
     render_tipwidths = Float32[]
     for index in eachindex(startpoints)
@@ -305,6 +320,7 @@ function compute_arrowhead_channel(
         push!(render_source_indices, index)
         push!(render_startpoints, startpoints[index])
         push!(render_endpoints, endpoints[index])
+        push!(render_directionpoints, paths[index].points[end - 1])
         push!(render_tiplengths, typed_tiplengths[index])
         push!(render_tipwidths, typed_tipwidths[index])
         push!(render_colors, colors[index])
@@ -316,6 +332,7 @@ function compute_arrowhead_channel(
         render_source_indices,
         render_startpoints,
         render_endpoints,
+        render_directionpoints,
         render_tiplengths,
         render_tipwidths,
     )
@@ -610,13 +627,24 @@ function compute_primitive_channels(
     colors = compute_edge_colors(prepared_phylogeny, config)
     widths = compute_edge_widths(prepared_phylogeny, config)
     minor_edge_style = compute_minor_edge_style(config.minorlinetype)
-    arrow_metrics = compute_arrowhead_metrics(config.arrowlen, widths.minor_edgewidths)
+    arrow_paths = minor_edge_style.render_visible ? copy(layout.geometry.minor_edge_paths) : EdgePath[]
+    arrow_colors = minor_edge_style.render_visible ? copy(colors.minor_edgecolors) : Makie.RGBAf[]
+    arrow_widths = minor_edge_style.render_visible ? copy(widths.minor_edgewidths) : Float32[]
+    if config.curved == :both
+        for (i, current_edge) in enumerate(edges(prepared_phylogeny.phylogeny))
+            is_major(current_edge) && is_hybrid(current_edge) || continue
+            push!(arrow_paths, layout.geometry.edge_paths[i])
+            push!(arrow_colors, colors.edgecolors[i])
+            push!(arrow_widths, widths.edgewidths[i])
+        end
+    end
+    arrow_metrics = compute_arrowhead_metrics(config.arrowlen, arrow_widths)
     arrowheads = compute_arrowhead_channel(
-        segment_channels.minor_edge_shafts,
-        colors.minor_edgecolors,
+        arrow_paths,
+        arrow_colors,
         arrow_metrics.tiplengths,
         arrow_metrics.tipwidths,
-        minor_edge_style.render_visible,
+        true,
     )
     text_channels = compute_text_channels(config, layout)
     return PrimitiveChannels(

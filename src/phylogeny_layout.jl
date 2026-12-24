@@ -16,6 +16,8 @@ struct PhylogenyGeometry
     arrow_x_hi::Vector{Float64}
     arrow_y_lo::Vector{Float64}
     arrow_y_hi::Vector{Float64}
+    edge_paths::Vector{EdgePath}
+    minor_edge_paths::Vector{EdgePath}
     xmin::Float64
     xmax::Float64
     ymin::Float64
@@ -167,15 +169,84 @@ function _assign_node_y_bounds_fulltree!(
     return nothing
 end
 
+"""Accumulate node weights and weighted y in caller-local layout buffers."""
+function _assign_weighted_node_y!(
+        node_y::Vector{Float64},
+        node_weights::Vector{Int},
+        edge_y_lo::Vector{Float64},
+        phylogeny::AbstractPhylogeny,
+        current_node,
+        use_direct_hybrid_line::Bool,
+    )::Nothing
+    weighted_y = 0.0
+    weight = 0
+    for current_edge in outgoing_edges(phylogeny, current_node)
+        if is_major(current_edge)
+            child_index = node_index(phylogeny, child_node(phylogeny, current_edge))
+            child_weight = node_weights[child_index]
+            weighted_y += child_weight * node_y[child_index]
+            weight += child_weight
+        elseif !use_direct_hybrid_line
+            weighted_y += edge_y_lo[edge_index(phylogeny, current_edge)]
+            weight += 1
+        end
+    end
+    current_index = node_index(phylogeny, current_node)
+    node_weights[current_index] = weight
+    node_y[current_index] = weighted_y / weight
+    return nothing
+end
+
+"""Update connector bounds without changing the chosen node position."""
+function _assign_curved_node_bounds!(
+        node_y_lo::Vector{Float64},
+        node_y_hi::Vector{Float64},
+        node_y::Vector{Float64},
+        edge_y_lo::Vector{Float64},
+        phylogeny::AbstractPhylogeny,
+        current_node,
+        use_direct_hybrid_line::Bool,
+    )::Nothing
+    current_index = node_index(phylogeny, current_node)
+    lower = upper = node_y[current_index]
+    for current_edge in outgoing_edges(phylogeny, current_node)
+        if is_major(current_edge)
+            is_hybrid(current_edge) && continue
+            child_y = node_y[node_index(phylogeny, child_node(phylogeny, current_edge))]
+        else
+            use_direct_hybrid_line && continue
+            child_y = edge_y_lo[edge_index(phylogeny, current_edge)]
+        end
+        lower = min(lower, child_y)
+        upper = max(upper, child_y)
+    end
+    node_y_lo[current_index] = lower
+    node_y_hi[current_index] = upper
+    return nothing
+end
+
 function compute_phylogeny_geometry(
         prepared_phylogeny::PreparedPhylogeny,
         config::PhylogenyPlotConfig,
     )::PhylogenyGeometry
     phylogeny = prepared_phylogeny.phylogeny
     use_direct_hybrid_line = config.style == :majortree
+    weighted = config.nodeplacement == :descendant_weighted
+    # A terminal node of the major tree needs its own slot and unit weight,
+    # even when it has outgoing minor edges in the complete network.
+    layout_leaves = [
+        is_leaf(phylogeny, current_node) ||
+            (
+                weighted && use_direct_hybrid_line &&
+                !any(is_major, outgoing_edges(phylogeny, current_node))
+            )
+            for current_node in nodes(phylogeny)
+    ]
+    node_weights = Int.(layout_leaves)
 
     ymin = 1.0
     ymax = Float64(taxon_count(phylogeny))
+    weighted && (ymax = Float64(count(layout_leaves)))
     if !use_direct_hybrid_line
         ymax += sum(!is_major(current_edge) for current_edge in edges(phylogeny))
     end
@@ -190,8 +261,9 @@ function compute_phylogeny_geometry(
     while !isempty(cladewise_queue)
         current_edge = pop!(cladewise_queue)
         current_child = child_node(phylogeny, current_edge)
-        if is_leaf(phylogeny, current_child)
-            current_node_index = node_index(phylogeny, current_child)
+        current_node_index = node_index(phylogeny, current_child)
+        if weighted ? (is_major(current_edge) && layout_leaves[current_node_index]) :
+                is_leaf(phylogeny, current_child)
             node_y[current_node_index] = next_y
             node_y_lo[current_node_index] = next_y
             node_y_hi[current_node_index] = next_y
@@ -209,7 +281,7 @@ function compute_phylogeny_geometry(
     end
 
     for current_node in Iterators.reverse(prepared_phylogeny.preorder)
-        is_leaf(phylogeny, current_node) && continue
+        layout_leaves[node_index(phylogeny, current_node)] && continue
         if use_direct_hybrid_line
             _assign_node_y_bounds_majortree!(
                 node_y, node_y_lo, node_y_hi, phylogeny, current_node, ymin, ymax,
@@ -217,6 +289,17 @@ function compute_phylogeny_geometry(
         else
             _assign_node_y_bounds_fulltree!(
                 node_y, node_y_lo, node_y_hi, edge_y_lo, phylogeny, current_node, ymin, ymax,
+            )
+        end
+        if weighted
+            _assign_weighted_node_y!(
+                node_y, node_weights, edge_y_lo, phylogeny, current_node, use_direct_hybrid_line,
+            )
+        end
+        if config.curved == :both
+            _assign_curved_node_bounds!(
+                node_y_lo, node_y_hi, node_y, edge_y_lo,
+                phylogeny, current_node, use_direct_hybrid_line,
             )
         end
     end
@@ -240,6 +323,14 @@ function compute_phylogeny_geometry(
         node_x[current_node_index] = edge_x_hi[current_edge_index]
     end
     edge_y_hi = copy(edge_y_lo)
+    if config.curved == :both
+        for (current_edge_index, current_edge) in enumerate(edges(phylogeny))
+            if is_major(current_edge) && is_hybrid(current_edge)
+                parent_index = node_index(phylogeny, parent_node(phylogeny, current_edge))
+                edge_y_lo[current_edge_index] = node_y[parent_index]
+            end
+        end
+    end
 
     arrow_x_lo = Float64[]
     arrow_x_hi = Float64[]
@@ -271,6 +362,29 @@ function compute_phylogeny_geometry(
     end
 
     xmax = maximum(edge_x_hi; init = xmin)
+    edge_paths = EdgePath[
+        hybrid_edge_path(
+                Makie.Point2d(edge_x_lo[i], edge_y_lo[i]),
+                Makie.Point2d(edge_x_hi[i], edge_y_hi[i]),
+                config.curved == :both && is_major(current_edge) && is_hybrid(current_edge),
+                0.0,
+            ) for (i, current_edge) in enumerate(edges(phylogeny))
+    ]
+    minor_edge_paths = EdgePath[
+        hybrid_edge_path(
+                Makie.Point2d(arrow_x_lo[i], arrow_y_lo[i]),
+                Makie.Point2d(arrow_x_hi[i], arrow_y_hi[i]),
+                config.curved != :none,
+                config.bend,
+            ) for i in eachindex(arrow_x_lo)
+    ]
+    if config.curved != :none
+        for path in Iterators.flatten((edge_paths, minor_edge_paths))
+            lower, upper = minimum(path.bounds), maximum(path.bounds)
+            xmin, xmax = min(xmin, lower[1]), max(xmax, upper[1])
+            ymin, ymax = min(ymin, lower[2]), max(ymax, upper[2])
+        end
+    end
     return PhylogenyGeometry(
         edge_x_lo,
         edge_x_hi,
@@ -284,6 +398,8 @@ function compute_phylogeny_geometry(
         arrow_x_hi,
         arrow_y_lo,
         arrow_y_hi,
+        edge_paths,
+        minor_edge_paths,
         xmin,
         xmax,
         ymin,

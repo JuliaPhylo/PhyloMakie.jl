@@ -31,7 +31,7 @@ function _reactive_limits_tuple(rect::Makie.Rect3d)
 end
 
 function _assert_segment_outputs_match_channel(plot, outputs, channel)::Nothing
-    @test plot[outputs.points][] == channel.points
+    @test isequal(plot[outputs.points][], channel.points)
     @test plot[outputs.colors][] == channel.colors
     @test plot[outputs.linewidths][] == channel.linewidths
     @test plot[outputs.linestyle][] == channel.linestyle
@@ -48,8 +48,8 @@ function _assert_arrowhead_outputs_match_channel(plot, outputs, channel)::Nothin
     @test plot[outputs.strokecolors][] == channel.strokecolors
     @test plot[outputs.strokewidth][] == channel.strokewidth
     @test plot[outputs.meshes][] == compute_arrowhead_pixel_meshes(
-        plot[:minor_arrowhead_pixel_startpoints][],
-        plot[:minor_arrowhead_pixel_endpoints][],
+        plot[:hybrid_arrowhead_pixel_startpoints][],
+        plot[:hybrid_arrowhead_pixel_endpoints][],
         channel.tiplengths,
         channel.tipwidths,
     )
@@ -58,8 +58,8 @@ end
 
 function _assert_arrowhead_meshes_match_projected_shafts(plot, outputs)::Nothing
     compute_arrowhead_pixel_meshes = getfield(PhyloMakie, :compute_arrowhead_pixel_meshes)
-    startpoints = plot[:minor_arrowhead_pixel_startpoints][]
-    endpoints = plot[:minor_arrowhead_pixel_endpoints][]
+    startpoints = plot[:hybrid_arrowhead_pixel_startpoints][]
+    endpoints = plot[:hybrid_arrowhead_pixel_endpoints][]
     tiplengths = plot[outputs.tiplengths][]
     tipwidths = plot[outputs.tipwidths][]
     meshes = plot[outputs.meshes][]
@@ -145,8 +145,8 @@ function _assert_all_outputs_match_channels(plot, outputs)::Nothing
     )
     _assert_arrowhead_outputs_match_channel(
         plot,
-        primitive_outputs.minor_arrowheads,
-        channels.minor_arrowheads,
+        primitive_outputs.hybrid_arrowheads,
+        channels.hybrid_arrowheads,
     )
     _assert_image_outputs_match_channel(
         plot,
@@ -224,20 +224,20 @@ end
         @test outputs == repeated_outputs
         @test outputs.primitive_outputs isa PhyloGraphOutputs
         @test outputs.primitive_outputs.edge_segments isa SegmentGraphOutputs
-        @test outputs.primitive_outputs.minor_arrowheads isa ArrowheadGraphOutputs
+        @test outputs.primitive_outputs.hybrid_arrowheads isa ArrowheadGraphOutputs
         @test outputs.primitive_outputs.edge_images isa ImageGraphOutputs
         @test outputs.primitive_outputs.node_images isa ImageGraphOutputs
         @test outputs.text_outputs isa PhyloTextGraphOutputs
         @test outputs.text_outputs.leaf_labels isa TextGraphOutputs
 
         required_symbols = phylo_graph_output_symbols()
-        @test length(required_symbols) == 85
+        @test length(required_symbols) == 86
         @test allunique(required_symbols)
         @test all(symbol -> haskey(plot.attributes.outputs, symbol), required_symbols)
-        @test !(:minor_arrowhead_pixel_startpoints in required_symbols)
-        @test !(:minor_arrowhead_pixel_endpoints in required_symbols)
-        @test outputs.primitive_outputs.minor_arrowheads.meshes ==
-            :minor_arrowhead_pixel_meshes
+        @test !(:hybrid_arrowhead_pixel_startpoints in required_symbols)
+        @test !(:hybrid_arrowhead_pixel_endpoints in required_symbols)
+        @test outputs.primitive_outputs.hybrid_arrowheads.meshes ==
+            :hybrid_arrowhead_pixel_meshes
         @test outputs.primitive_outputs.edge_images.render_markers ==
             :edge_image_render_markers
         @test outputs.primitive_outputs.node_images.render_markers ==
@@ -255,8 +255,8 @@ end
                 :node_image_channel,
                 :image_asset_cache,
                 :data_limits,
-                :minor_arrowhead_pixel_startpoints,
-                :minor_arrowhead_pixel_endpoints,
+                :hybrid_arrowhead_pixel_startpoints,
+                :hybrid_arrowhead_pixel_endpoints,
             ),
         )
 
@@ -286,13 +286,13 @@ end
         @test plot[outputs.primitive_outputs.minor_edge_shafts.points][] == Makie.Point2f[]
         @test plot[outputs.primitive_outputs.minor_edge_shafts.colors][] == Makie.RGBAf[]
         @test plot[outputs.primitive_outputs.minor_edge_shafts.linewidths][] == Float32[]
-        @test plot[outputs.primitive_outputs.minor_arrowheads.startpoints][] == Makie.Point2f[]
-        @test plot[outputs.primitive_outputs.minor_arrowheads.endpoints][] == Makie.Point2f[]
-        @test plot[outputs.primitive_outputs.minor_arrowheads.tiplengths][] == Float32[]
-        @test plot[outputs.primitive_outputs.minor_arrowheads.tipwidths][] == Float32[]
-        @test plot[outputs.primitive_outputs.minor_arrowheads.meshes][] ==
+        @test plot[outputs.primitive_outputs.hybrid_arrowheads.startpoints][] == Makie.Point2f[]
+        @test plot[outputs.primitive_outputs.hybrid_arrowheads.endpoints][] == Makie.Point2f[]
+        @test plot[outputs.primitive_outputs.hybrid_arrowheads.tiplengths][] == Float32[]
+        @test plot[outputs.primitive_outputs.hybrid_arrowheads.tipwidths][] == Float32[]
+        @test plot[outputs.primitive_outputs.hybrid_arrowheads.meshes][] ==
             getfield(PhyloMakie, :ArrowheadPixelPolygon)[]
-        @test plot[outputs.primitive_outputs.minor_arrowheads.colors][] == Makie.RGBAf[]
+        @test plot[outputs.primitive_outputs.hybrid_arrowheads.colors][] == Makie.RGBAf[]
         _assert_text_outputs_empty(plot, outputs.text_outputs.leaf_labels)
         _assert_text_outputs_empty(plot, outputs.text_outputs.internal_node_names)
     end
@@ -307,11 +307,11 @@ end
             showgamma = true,
             style = :fulltree,
         )
-        outputs = register_phylo_graph!(plot).primitive_outputs.minor_arrowheads
+        outputs = register_phylo_graph!(plot).primitive_outputs.hybrid_arrowheads
 
         @test !isempty(_render_colorbuffer(figure))
-        startpoints_before = copy(plot[:minor_arrowhead_pixel_startpoints][])
-        endpoints_before = copy(plot[:minor_arrowhead_pixel_endpoints][])
+        startpoints_before = copy(plot[:hybrid_arrowhead_pixel_startpoints][])
+        endpoints_before = copy(plot[:hybrid_arrowhead_pixel_endpoints][])
         meshes_before = copy(plot[outputs.meshes][])
         @test !isempty(meshes_before)
         _assert_arrowhead_meshes_match_projected_shafts(plot, outputs)
@@ -319,8 +319,8 @@ end
         Makie.xlims!(axis, -1, 3)
         Makie.ylims!(axis, -2, 5)
         @test !isempty(_render_colorbuffer(figure))
-        startpoints_after = plot[:minor_arrowhead_pixel_startpoints][]
-        endpoints_after = plot[:minor_arrowhead_pixel_endpoints][]
+        startpoints_after = plot[:hybrid_arrowhead_pixel_startpoints][]
+        endpoints_after = plot[:hybrid_arrowhead_pixel_endpoints][]
         meshes_after = plot[outputs.meshes][]
         @test startpoints_after != startpoints_before
         @test endpoints_after != endpoints_before
@@ -338,18 +338,18 @@ end
             showgamma = true,
             style = :fulltree,
         )
-        outputs = register_phylo_graph!(plot).primitive_outputs.minor_arrowheads
+        outputs = register_phylo_graph!(plot).primitive_outputs.hybrid_arrowheads
 
         @test !isempty(_render_colorbuffer(figure))
-        startpoints_before = copy(plot[:minor_arrowhead_pixel_startpoints][])
-        endpoints_before = copy(plot[:minor_arrowhead_pixel_endpoints][])
+        startpoints_before = copy(plot[:hybrid_arrowhead_pixel_startpoints][])
+        endpoints_before = copy(plot[:hybrid_arrowhead_pixel_endpoints][])
         meshes_before = copy(plot[outputs.meshes][])
         @test !isempty(meshes_before)
 
         Makie.translate!(plot, 10, 0, 0)
         @test !isempty(_render_colorbuffer(figure))
-        startpoints_after = plot[:minor_arrowhead_pixel_startpoints][]
-        endpoints_after = plot[:minor_arrowhead_pixel_endpoints][]
+        startpoints_after = plot[:hybrid_arrowhead_pixel_startpoints][]
+        endpoints_after = plot[:hybrid_arrowhead_pixel_endpoints][]
         meshes_after = plot[outputs.meshes][]
 
         @test startpoints_after != startpoints_before
@@ -446,10 +446,10 @@ end
         @test after_widths != before_widths
         @test all(==(4.0f0), after_widths)
 
-        before_arrowheads = copy(plot[primitive_outputs.minor_arrowheads.meshes][])
+        before_arrowheads = copy(plot[primitive_outputs.hybrid_arrowheads.meshes][])
         @test !isempty(before_arrowheads)
         Makie.update!(plot; style = :majortree)
-        after_arrowheads = plot[primitive_outputs.minor_arrowheads.meshes][]
+        after_arrowheads = plot[primitive_outputs.hybrid_arrowheads.meshes][]
         @test after_arrowheads != before_arrowheads
         @test isempty(after_arrowheads)
     end

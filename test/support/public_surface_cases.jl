@@ -33,4 +33,7 @@ const EXPECTED_SUPPORTED_PHYLOGENY_PLOT_ATTRIBUTES = (
     :xlim,
     :ylim,
     :style,
+    :curved,
+    :bend,
+    :nodeplacement,
 )

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add optional curved hybrid edges with `curved = :minor` or `:both`, using
+  Makie paths, shared annotation anchors, and pixel-sized arrowheads that follow
+  curve direction. `bend` separates otherwise horizontal minor hybrid edges.
+- Add independent `nodeplacement = :descendant_weighted`, including valid
+  placement for network nodes without major children. Existing placement,
+  curvature, style, arrow, and root-coordinate defaults are retained.
 - Allow JET 0.12 and 0.13 in the test environment while retaining JET 0.9
   for Julia 1.11 support.
 

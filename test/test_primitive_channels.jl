@@ -37,9 +37,9 @@ end
         )
 
         @test channels isa PrimitiveChannels
-        @test channels.edge_segments isa SegmentChannel
+        @test channels.edge_segments isa PhyloMakie.PathChannel
         @test channels.leaf_labels isa TextChannel
-        @test channels.minor_arrowheads isa ArrowheadSpecChannel
+        @test channels.hybrid_arrowheads isa ArrowheadSpecChannel
         @test eltype(channels.edge_segments.points) == Makie.Point2f
         @test eltype(channels.edge_segments.colors) == Makie.RGBAf
         @test eltype(channels.edge_segments.linewidths) == Float32
@@ -63,12 +63,12 @@ end
         @test channels.minor_edge_shafts.points == Makie.Point2f[]
         @test channels.minor_edge_shafts.colors == Makie.RGBAf[]
         @test channels.minor_edge_shafts.linewidths == Float32[]
-        @test channels.minor_arrowheads.startpoints == Makie.Point2f[]
-        @test channels.minor_arrowheads.endpoints == Makie.Point2f[]
-        @test channels.minor_arrowheads.tiplengths == Float32[]
-        @test channels.minor_arrowheads.tipwidths == Float32[]
-        @test channels.minor_arrowheads.colors == Makie.RGBAf[]
-        @test channels.minor_arrowheads.source_indices == Int[]
+        @test channels.hybrid_arrowheads.startpoints == Makie.Point2f[]
+        @test channels.hybrid_arrowheads.endpoints == Makie.Point2f[]
+        @test channels.hybrid_arrowheads.tiplengths == Float32[]
+        @test channels.hybrid_arrowheads.tipwidths == Float32[]
+        @test channels.hybrid_arrowheads.colors == Makie.RGBAf[]
+        @test channels.hybrid_arrowheads.source_indices == Int[]
         @test channels.leaf_labels.positions == Makie.Point2f[]
         @test channels.leaf_labels.strings == String[]
         @test channels.leaf_labels.colors == Makie.RGBAf[]
@@ -82,35 +82,33 @@ end
             render_case.attribute_kwargs...,
         )
 
-        @test !isempty(channels.minor_arrowheads.startpoints)
-        @test eltype(channels.minor_arrowheads.startpoints) == Makie.Point2f
-        @test eltype(channels.minor_arrowheads.endpoints) == Makie.Point2f
-        @test length(channels.minor_arrowheads.colors) ==
-            length(channels.minor_arrowheads.startpoints)
-        @test length(channels.minor_arrowheads.strokecolors) ==
-            length(channels.minor_arrowheads.startpoints)
-        @test length(channels.minor_arrowheads.source_indices) ==
-            length(channels.minor_arrowheads.startpoints)
-        @test channels.minor_arrowheads.tiplengths ==
-            fill(8.0f0, length(channels.minor_arrowheads.startpoints))
-        @test channels.minor_arrowheads.tipwidths ==
-            fill(6.4f0, length(channels.minor_arrowheads.startpoints))
+        @test !isempty(channels.hybrid_arrowheads.startpoints)
+        @test eltype(channels.hybrid_arrowheads.startpoints) == Makie.Point2f
+        @test eltype(channels.hybrid_arrowheads.endpoints) == Makie.Point2f
+        @test length(channels.hybrid_arrowheads.colors) ==
+            length(channels.hybrid_arrowheads.startpoints)
+        @test length(channels.hybrid_arrowheads.strokecolors) ==
+            length(channels.hybrid_arrowheads.startpoints)
+        @test length(channels.hybrid_arrowheads.source_indices) ==
+            length(channels.hybrid_arrowheads.startpoints)
+        @test channels.hybrid_arrowheads.tiplengths ==
+            fill(8.0f0, length(channels.hybrid_arrowheads.startpoints))
+        @test channels.hybrid_arrowheads.tipwidths ==
+            fill(6.4f0, length(channels.hybrid_arrowheads.startpoints))
     end
 
     @testset "Suppressed arrowheads keep channel arrays aligned" begin
         points = Makie.Point2f[(0, 0), (1, 0), (0, 1), (1, 1)]
-        shaft_channel = SegmentChannel(
-            points,
-            fill(Makie.RGBAf(0, 0, 0, 1), length(points)),
-            fill(1.0f0, length(points)),
-            :dash,
-        )
+        paths = [
+            PhyloMakie.EdgePath(Makie.Point2d(points[i]), Makie.Point2d(points[i + 1]))
+                for i in 1:2:length(points)
+        ]
         input_colors = Makie.RGBAf[
             Makie.RGBAf(1, 0, 0, 1),
             Makie.RGBAf(0, 1, 0, 1),
         ]
         arrowheads = compute_arrowhead_channel(
-            shaft_channel,
+            paths,
             input_colors,
             Float32[0, 8],
             Float32[4, 4],

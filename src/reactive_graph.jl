@@ -8,6 +8,7 @@ end
 struct ArrowheadGraphOutputs
     startpoints::Symbol
     endpoints::Symbol
+    directionpoints::Symbol
     tiplengths::Symbol
     tipwidths::Symbol
     meshes::Symbol
@@ -28,7 +29,7 @@ struct PhyloGraphOutputs
     edge_segments::SegmentGraphOutputs
     node_bars::SegmentGraphOutputs
     minor_edge_shafts::SegmentGraphOutputs
-    minor_arrowheads::ArrowheadGraphOutputs
+    hybrid_arrowheads::ArrowheadGraphOutputs
     edge_images::ImageGraphOutputs
     node_images::ImageGraphOutputs
     data_limits::Symbol
@@ -87,6 +88,9 @@ const PLOT_CONFIG_INPUT_SYMBOLS = (
     :xlim,
     :ylim,
     :style,
+    :curved,
+    :bend,
+    :nodeplacement,
 )
 
 const EDGE_SEGMENT_GRAPH_OUTPUTS = SegmentGraphOutputs(
@@ -107,15 +111,16 @@ const MINOR_EDGE_SHAFT_GRAPH_OUTPUTS = SegmentGraphOutputs(
     :minor_edge_shaft_linewidths,
     :minor_edge_shaft_linestyle,
 )
-const MINOR_ARROWHEAD_GRAPH_OUTPUTS = ArrowheadGraphOutputs(
-    :minor_arrowhead_startpoints,
-    :minor_arrowhead_endpoints,
-    :minor_arrowhead_tiplengths,
-    :minor_arrowhead_tipwidths,
-    :minor_arrowhead_pixel_meshes,
-    :minor_arrowhead_colors,
-    :minor_arrowhead_strokecolors,
-    :minor_arrowhead_strokewidth,
+const HYBRID_ARROWHEAD_GRAPH_OUTPUTS = ArrowheadGraphOutputs(
+    :hybrid_arrowhead_startpoints,
+    :hybrid_arrowhead_endpoints,
+    :hybrid_arrowhead_directionpoints,
+    :hybrid_arrowhead_tiplengths,
+    :hybrid_arrowhead_tipwidths,
+    :hybrid_arrowhead_pixel_meshes,
+    :hybrid_arrowhead_colors,
+    :hybrid_arrowhead_strokecolors,
+    :hybrid_arrowhead_strokewidth,
 )
 const EDGE_IMAGE_GRAPH_OUTPUTS = ImageGraphOutputs(
     :edge_image_positions,
@@ -145,14 +150,15 @@ const NON_TEXT_PHYLO_GRAPH_OUTPUT_SYMBOLS = (
     MINOR_EDGE_SHAFT_GRAPH_OUTPUTS.colors,
     MINOR_EDGE_SHAFT_GRAPH_OUTPUTS.linewidths,
     MINOR_EDGE_SHAFT_GRAPH_OUTPUTS.linestyle,
-    MINOR_ARROWHEAD_GRAPH_OUTPUTS.startpoints,
-    MINOR_ARROWHEAD_GRAPH_OUTPUTS.endpoints,
-    MINOR_ARROWHEAD_GRAPH_OUTPUTS.tiplengths,
-    MINOR_ARROWHEAD_GRAPH_OUTPUTS.tipwidths,
-    MINOR_ARROWHEAD_GRAPH_OUTPUTS.meshes,
-    MINOR_ARROWHEAD_GRAPH_OUTPUTS.colors,
-    MINOR_ARROWHEAD_GRAPH_OUTPUTS.strokecolors,
-    MINOR_ARROWHEAD_GRAPH_OUTPUTS.strokewidth,
+    HYBRID_ARROWHEAD_GRAPH_OUTPUTS.startpoints,
+    HYBRID_ARROWHEAD_GRAPH_OUTPUTS.endpoints,
+    HYBRID_ARROWHEAD_GRAPH_OUTPUTS.directionpoints,
+    HYBRID_ARROWHEAD_GRAPH_OUTPUTS.tiplengths,
+    HYBRID_ARROWHEAD_GRAPH_OUTPUTS.tipwidths,
+    HYBRID_ARROWHEAD_GRAPH_OUTPUTS.meshes,
+    HYBRID_ARROWHEAD_GRAPH_OUTPUTS.colors,
+    HYBRID_ARROWHEAD_GRAPH_OUTPUTS.strokecolors,
+    HYBRID_ARROWHEAD_GRAPH_OUTPUTS.strokewidth,
     EDGE_IMAGE_GRAPH_OUTPUTS.positions,
     EDGE_IMAGE_GRAPH_OUTPUTS.images,
     EDGE_IMAGE_GRAPH_OUTPUTS.render_markers,
@@ -203,10 +209,11 @@ function _segment_output_symbols(outputs::SegmentGraphOutputs)::NTuple{4, Symbol
     return (outputs.points, outputs.colors, outputs.linewidths, outputs.linestyle)
 end
 
-function _arrowhead_spec_output_symbols(outputs::ArrowheadGraphOutputs)::NTuple{7, Symbol}
+function _arrowhead_spec_output_symbols(outputs::ArrowheadGraphOutputs)::NTuple{8, Symbol}
     return (
         outputs.startpoints,
         outputs.endpoints,
+        outputs.directionpoints,
         outputs.tiplengths,
         outputs.tipwidths,
         outputs.colors,
@@ -215,10 +222,11 @@ function _arrowhead_spec_output_symbols(outputs::ArrowheadGraphOutputs)::NTuple{
     )
 end
 
-function _arrowhead_output_symbols(outputs::ArrowheadGraphOutputs)::NTuple{8, Symbol}
+function _arrowhead_output_symbols(outputs::ArrowheadGraphOutputs)::NTuple{9, Symbol}
     return (
         outputs.startpoints,
         outputs.endpoints,
+        outputs.directionpoints,
         outputs.tiplengths,
         outputs.tipwidths,
         outputs.meshes,
@@ -375,6 +383,9 @@ function _compute_plot_config(
         xlim,
         ylim,
         style,
+        curved,
+        bend,
+        nodeplacement,
     )::Tuple{Base.RefValue{Any}}
     config = resolve_plot_config(;
         useedgelength,
@@ -408,6 +419,9 @@ function _compute_plot_config(
         xlim,
         ylim,
         style,
+        curved,
+        bend,
+        nodeplacement,
     )
     return (_ref_any(config),)
 end
@@ -558,7 +572,7 @@ function Makie.boundingbox(plot::PhylogenyPlot, space::Symbol = :data)::Makie.Re
     return Makie.data_limits(plot)
 end
 
-function _segment_channel_outputs(channel::SegmentChannel)::NTuple{4, Base.RefValue{Any}}
+function _segment_channel_outputs(channel::Union{SegmentChannel, PathChannel})::NTuple{4, Base.RefValue{Any}}
     return (
         _ref_any(channel.points),
         _ref_any(channel.colors),
@@ -579,11 +593,12 @@ function _minor_edge_shaft_outputs(channels::PrimitiveChannels)::NTuple{4, Base.
     return _segment_channel_outputs(channels.minor_edge_shafts)
 end
 
-function _minor_arrowhead_outputs(channels::PrimitiveChannels)::NTuple{7, Base.RefValue{Any}}
-    arrowheads = channels.minor_arrowheads
+function _hybrid_arrowhead_outputs(channels::PrimitiveChannels)::NTuple{8, Base.RefValue{Any}}
+    arrowheads = channels.hybrid_arrowheads
     return (
         _ref_any(arrowheads.startpoints),
         _ref_any(arrowheads.endpoints),
+        _ref_any(arrowheads.directionpoints),
         _ref_any(arrowheads.tiplengths),
         _ref_any(arrowheads.tipwidths),
         _ref_any(arrowheads.colors),
@@ -592,9 +607,10 @@ function _minor_arrowhead_outputs(channels::PrimitiveChannels)::NTuple{7, Base.R
     )
 end
 
-function _compute_minor_arrowhead_pixel_meshes(
+function _compute_hybrid_arrowhead_pixel_meshes(
         pixel_startpoints::AbstractVector,
         pixel_endpoints::AbstractVector,
+        pixel_directionpoints::AbstractVector,
         tiplengths::AbstractVector{<:Real},
         tipwidths::AbstractVector{<:Real},
     )::Tuple{Base.RefValue{Any}}
@@ -604,7 +620,8 @@ function _compute_minor_arrowhead_pixel_meshes(
                 pixel_startpoints,
                 pixel_endpoints,
                 tiplengths,
-                tipwidths,
+                tipwidths;
+                pixel_directionpoints,
             ),
         ),
     )
@@ -837,40 +854,49 @@ function register_arrowhead_output_nodes!(
         primitive_channels_node::Symbol,
     )::ArrowheadGraphOutputs
     _register_outputs_once!(
-        _minor_arrowhead_outputs,
+        _hybrid_arrowhead_outputs,
         plot,
         (primitive_channels_node,),
-        _arrowhead_spec_output_symbols(MINOR_ARROWHEAD_GRAPH_OUTPUTS),
+        _arrowhead_spec_output_symbols(HYBRID_ARROWHEAD_GRAPH_OUTPUTS),
     )
     _ensure_plot_space_node!(plot)
     Makie.register_projected_positions!(
         plot,
         Makie.Point3f;
         input_space = :space,
-        input_name = :minor_arrowhead_startpoints,
-        output_name = :minor_arrowhead_pixel_startpoints,
+        input_name = :hybrid_arrowhead_startpoints,
+        output_name = :hybrid_arrowhead_pixel_startpoints,
         output_space = :pixel,
     )
     Makie.register_projected_positions!(
         plot,
         Makie.Point3f;
         input_space = :space,
-        input_name = :minor_arrowhead_endpoints,
-        output_name = :minor_arrowhead_pixel_endpoints,
+        input_name = :hybrid_arrowhead_endpoints,
+        output_name = :hybrid_arrowhead_pixel_endpoints,
+        output_space = :pixel,
+    )
+    Makie.register_projected_positions!(
+        plot,
+        Makie.Point3f;
+        input_space = :space,
+        input_name = :hybrid_arrowhead_directionpoints,
+        output_name = :hybrid_arrowhead_pixel_directionpoints,
         output_space = :pixel,
     )
     _register_outputs_once!(
-        _compute_minor_arrowhead_pixel_meshes,
+        _compute_hybrid_arrowhead_pixel_meshes,
         plot,
         (
-            :minor_arrowhead_pixel_startpoints,
-            :minor_arrowhead_pixel_endpoints,
-            :minor_arrowhead_tiplengths,
-            :minor_arrowhead_tipwidths,
+            :hybrid_arrowhead_pixel_startpoints,
+            :hybrid_arrowhead_pixel_endpoints,
+            :hybrid_arrowhead_pixel_directionpoints,
+            :hybrid_arrowhead_tiplengths,
+            :hybrid_arrowhead_tipwidths,
         ),
-        (MINOR_ARROWHEAD_GRAPH_OUTPUTS.meshes,),
+        (HYBRID_ARROWHEAD_GRAPH_OUTPUTS.meshes,),
     )
-    return MINOR_ARROWHEAD_GRAPH_OUTPUTS
+    return HYBRID_ARROWHEAD_GRAPH_OUTPUTS
 end
 
 

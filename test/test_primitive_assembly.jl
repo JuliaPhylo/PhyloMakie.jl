@@ -25,7 +25,7 @@ function _primitive_assembly_children(plot)::NamedTuple
         edge_segments = plot.plots[1],
         node_bars = plot.plots[2],
         minor_edge_shafts = plot.plots[3],
-        minor_arrowheads = plot.plots[4],
+        hybrid_arrowheads = plot.plots[4],
         edge_images = plot.plots[5],
         node_images = plot.plots[6],
         leaf_labels = plot.plots[7],
@@ -45,7 +45,7 @@ function _primitive_child_ids(plot)::Vector{UInt}
 end
 
 function _assert_segment_child_matches_outputs(plot, child, outputs)::Nothing
-    @test child[1][] == plot[outputs.points][]
+    @test isequal(child[1][], plot[outputs.points][])
     @test child.color[] == plot[outputs.colors][]
     @test child.linewidth[] == plot[outputs.linewidths][]
     return nothing
@@ -94,8 +94,8 @@ function _assert_children_match_outputs(plot, outputs)::Nothing
     )
     _assert_arrowhead_child_matches_outputs(
         plot,
-        children.minor_arrowheads,
-        primitive_outputs.minor_arrowheads,
+        children.hybrid_arrowheads,
+        primitive_outputs.hybrid_arrowheads,
     )
     _assert_image_child_matches_outputs(plot, children.edge_images, primitive_outputs.edge_images)
     _assert_image_child_matches_outputs(plot, children.node_images, primitive_outputs.node_images)
@@ -132,17 +132,17 @@ end
         outputs = _primitive_assembly_outputs(plot)
         children = _primitive_assembly_children(plot)
 
-        @test children.edge_segments isa Makie.LineSegments
+        @test children.edge_segments isa Makie.Lines
         @test children.node_bars isa Makie.LineSegments
-        @test children.minor_edge_shafts isa Makie.LineSegments
-        @test children.minor_arrowheads isa Makie.Poly
+        @test children.minor_edge_shafts isa Makie.Lines
+        @test children.hybrid_arrowheads isa Makie.Poly
         @test children.edge_images isa Makie.Scatter
         @test children.node_images isa Makie.Scatter
         @test all(child -> child isa Makie.Text, plot.plots[7:15])
         @test !any(child -> child isa Makie.Arrows2D, plot.plots)
-        @test children.minor_arrowheads.space[] == :pixel
-        @test children.minor_arrowheads.xautolimits[] == false
-        @test children.minor_arrowheads.yautolimits[] == false
+        @test children.hybrid_arrowheads.space[] == :pixel
+        @test children.hybrid_arrowheads.xautolimits[] == false
+        @test children.hybrid_arrowheads.yautolimits[] == false
         @test children.edge_images.markerspace[] == :pixel
         @test children.node_images.markerspace[] == :pixel
         @test children.edge_images.space[] == :data
@@ -183,11 +183,11 @@ end
             plot[outputs.primitive_outputs.edge_segments.linewidths][]
         _assert_children_match_outputs(plot, outputs)
 
-        before_arrowheads = copy(children.minor_arrowheads[1][])
+        before_arrowheads = copy(children.hybrid_arrowheads[1][])
         Makie.update!(plot; style = :majortree)
         @test _primitive_child_ids(plot) == original_child_ids
-        @test children.minor_arrowheads[1][] != before_arrowheads
-        @test isempty(children.minor_arrowheads[1][])
+        @test children.hybrid_arrowheads[1][] != before_arrowheads
+        @test isempty(children.hybrid_arrowheads[1][])
         _assert_children_match_outputs(plot, outputs)
 
         before_points = copy(children.edge_segments[1][])
@@ -215,7 +215,7 @@ end
         original_child_ids = _primitive_child_ids(plot)
 
         @test isempty(children.minor_edge_shafts[1][])
-        @test isempty(children.minor_arrowheads[1][])
+        @test isempty(children.hybrid_arrowheads[1][])
         @test isempty(children.leaf_labels[1][])
         @test isempty(children.internal_node_names[1][])
         @test isempty(children.edge_images[1][])
@@ -228,7 +228,7 @@ end
         Makie.update!(plot; showleaflabel = true, shownodelabel = true, minorlinetype = :dash)
         @test _primitive_child_ids(plot) == original_child_ids
         @test !isempty(children.minor_edge_shafts[1][])
-        @test !isempty(children.minor_arrowheads[1][])
+        @test !isempty(children.hybrid_arrowheads[1][])
         @test !isempty(children.leaf_labels[1][])
         @test !isempty(children.internal_node_names[1][])
         _assert_children_match_outputs(plot, outputs)

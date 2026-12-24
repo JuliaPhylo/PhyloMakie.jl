@@ -41,7 +41,7 @@ Makie.@recipe PhylogenyPlot (phylogeny,) begin
     edgewidth = 1
     "Set the line style for minor hybrid edges, or `\"blank\"` to hide them."
     minorlinetype = nothing
-    "Set the minor hybrid edge arrow length."
+    "Set arrow length for minor hybrid edges and curved major hybrid edges."
     arrowlen = nothing
     "Supply a node label table."
     nodelabel = DataFrame()
@@ -81,6 +81,12 @@ Makie.@recipe PhylogenyPlot (phylogeny,) begin
     ylim = nothing
     "Choose `:fulltree` or `:majortree` layout style."
     style = :fulltree
+    "Curve no hybrid edges (`:none`), minor hybrid edges (`:minor`), or both (`:both`)."
+    curved = :none
+    "Downward control-point offset, in y data units, for horizontal minor curves."
+    bend = 0.3
+    "Place internal nodes using `:child_midpoint` or `:descendant_weighted`."
+    nodeplacement = :child_midpoint
 end
 
 Makie.plottype(::AbstractPhylogeny) = PhylogenyPlot

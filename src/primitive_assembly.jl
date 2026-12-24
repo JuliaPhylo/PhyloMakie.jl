@@ -2,7 +2,7 @@ struct PhyloPrimitiveHandles{
         TEdgeSegments,
         TNodeBars,
         TMinorEdgeShafts,
-        TMinorArrowheads,
+        TArrowheads,
         TEdgeImages,
         TNodeImages,
         TLeafLabels,
@@ -18,7 +18,7 @@ struct PhyloPrimitiveHandles{
     edge_segments::TEdgeSegments
     node_bars::TNodeBars
     minor_edge_shafts::TMinorEdgeShafts
-    minor_arrowheads::TMinorArrowheads
+    hybrid_arrowheads::TArrowheads
     edge_images::TEdgeImages
     node_images::TNodeImages
     leaf_labels::TLeafLabels
@@ -52,6 +52,19 @@ function create_segment_primitive!(
         outputs::SegmentGraphOutputs,
     )::Makie.Plot
     return Makie.linesegments!(
+        plot,
+        plot[outputs.points];
+        color = plot[outputs.colors],
+        linewidth = plot[outputs.linewidths],
+        linestyle = plot[outputs.linestyle],
+    )
+end
+
+function create_path_primitive!(
+        plot::PhylogenyPlot,
+        outputs::SegmentGraphOutputs,
+    )::Makie.Plot
+    return Makie.lines!(
         plot,
         plot[outputs.points];
         color = plot[outputs.colors],
@@ -112,10 +125,10 @@ function create_phylo_primitives!(
         text_outputs::PhyloTextGraphOutputs,
     )::PhyloPrimitiveHandles
     return PhyloPrimitiveHandles(
-        create_segment_primitive!(plot, primitive_outputs.edge_segments),
+        create_path_primitive!(plot, primitive_outputs.edge_segments),
         create_segment_primitive!(plot, primitive_outputs.node_bars),
-        create_segment_primitive!(plot, primitive_outputs.minor_edge_shafts),
-        create_arrowhead_primitive!(plot, primitive_outputs.minor_arrowheads),
+        create_path_primitive!(plot, primitive_outputs.minor_edge_shafts),
+        create_arrowhead_primitive!(plot, primitive_outputs.hybrid_arrowheads),
         create_image_primitive!(plot, primitive_outputs.edge_images),
         create_image_primitive!(plot, primitive_outputs.node_images),
         create_fonted_text_primitive!(plot, text_outputs.leaf_labels),

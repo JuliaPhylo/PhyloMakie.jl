@@ -74,10 +74,10 @@ columns `number::Int`, `ishybrid::Bool`, `ismajor::Bool`,
 `gamma::Union{Float64,Missing}` (`missing` when the phylogeny stores no
 inheritance probability for that edge), `x::Float64`, `y::Float64`.
 
-The anchor `x`/`y` matches the same point PhyloMakie itself uses to place
-gamma-value and edge-number text: a minor hybrid edge under
-`style = :majortree` anchors at the rendered arrowhead midpoint, not the
-phylogeny's zero-length collapsed trunk segment for that edge.
+The anchor `x`/`y` matches the point used for edge labels and images. Curved
+edges use the point on the curve at its horizontal midpoint. A minor hybrid
+edge under `style = :majortree` anchors on its direct connector; under
+`:fulltree`, it anchors on its horizontal, length-bearing segment.
 
 # Examples
 ```julia

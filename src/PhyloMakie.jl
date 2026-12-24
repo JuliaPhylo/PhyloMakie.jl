@@ -14,6 +14,7 @@ include("PhyloNetworksAdapter/PhyloNetworksAdapter.jl")
 using .PhyloNetworksAdapter
 include("phylogenyio.jl")
 include("plot_config.jl")
+include("edge_paths.jl")
 include("phylogeny_layout.jl")
 include("annotation_tables.jl")
 include("image_annotations.jl")

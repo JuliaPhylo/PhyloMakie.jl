@@ -7,6 +7,10 @@ function _render_limits_tuple(rect::Makie.Rect3d)
     )
 end
 
+function _path_attribute_values(values::AbstractVector{T})::Vector{T} where {T}
+    return T[value for (i, value) in enumerate(values) for _ in 1:(i == 1 ? 2 : 3)]
+end
+
 function _contract_child_ids(plot)::Vector{UInt}
     return objectid.(plot.plots)
 end
@@ -17,7 +21,7 @@ function _contract_children(plot)::NamedTuple
         edge_segments = plot.plots[1],
         node_bars = plot.plots[2],
         minor_edge_shafts = plot.plots[3],
-        minor_arrowheads = plot.plots[4],
+        hybrid_arrowheads = plot.plots[4],
         edge_images = plot.plots[5],
         node_images = plot.plots[6],
         leaf_labels = plot.plots[7],
@@ -145,10 +149,10 @@ end
         @test dotted_case.channels.minor_edge_shafts.linestyle == :dot
         @test !isnothing(dotted_children.minor_edge_shafts.linestyle[])
         @test !isempty(dotted_case.channels.minor_edge_shafts.points)
-        @test !isempty(dotted_case.channels.minor_arrowheads.startpoints)
-        @test dotted_children.minor_arrowheads.space[] == :pixel
-        dotted_arrowhead_meshes = dotted_children.minor_arrowheads[1][]
-        @test dotted_arrowhead_meshes == dotted_case.plot[:minor_arrowhead_pixel_meshes][]
+        @test !isempty(dotted_case.channels.hybrid_arrowheads.startpoints)
+        @test dotted_children.hybrid_arrowheads.space[] == :pixel
+        dotted_arrowhead_meshes = dotted_children.hybrid_arrowheads[1][]
+        @test dotted_arrowhead_meshes == dotted_case.plot[:hybrid_arrowhead_pixel_meshes][]
         @test any(dotted_arrowhead_meshes) do polygon
             metrics = _arrowhead_pixel_metrics(polygon)
             return isapprox(metrics.length, 8.0f0; atol = 0.25f0) &&
@@ -159,12 +163,12 @@ end
         @test blank_case.channels.minor_edge_shafts.points == Makie.Point2f[]
         @test blank_case.channels.minor_edge_shafts.colors == Makie.RGBAf[]
         @test blank_case.channels.minor_edge_shafts.linewidths == Float32[]
-        @test blank_case.channels.minor_arrowheads.startpoints == Makie.Point2f[]
-        @test blank_case.channels.minor_arrowheads.tiplengths == Float32[]
-        @test blank_case.plot[:minor_arrowhead_pixel_meshes][] ==
+        @test blank_case.channels.hybrid_arrowheads.startpoints == Makie.Point2f[]
+        @test blank_case.channels.hybrid_arrowheads.tiplengths == Float32[]
+        @test blank_case.plot[:hybrid_arrowhead_pixel_meshes][] ==
             getfield(PhyloMakie, :ArrowheadPixelPolygon)[]
         @test isempty(blank_children.minor_edge_shafts[1][])
-        @test isempty(blank_children.minor_arrowheads[1][])
+        @test isempty(blank_children.hybrid_arrowheads[1][])
     end
 
     @testset "Color, width, arrowhead, and gamma text policy" begin
@@ -197,12 +201,12 @@ end
             end
         end
 
-        @test case.channels.edge_segments.colors == _repeat_each(expected_edgecolors)
-        @test case.channels.edge_segments.linewidths == _repeat_each(expected_edgewidths)
+        @test case.channels.edge_segments.colors == _path_attribute_values(expected_edgecolors)
+        @test case.channels.edge_segments.linewidths == _path_attribute_values(expected_edgewidths)
         @test case.channels.minor_edge_shafts.colors ==
-            _repeat_each(expected_minor_edgecolors)
+            _path_attribute_values(expected_minor_edgecolors)
         @test case.channels.minor_edge_shafts.linewidths ==
-            _repeat_each(expected_minor_edgewidths)
+            _path_attribute_values(expected_minor_edgewidths)
         @test case.channels.node_bars.colors ==
             _repeat_each(fill(fallback_color, node_count(case.phylogeny)))
 
@@ -220,8 +224,8 @@ end
         children = _contract_children(case.plot)
         @test children.edge_segments.color[] == case.channels.edge_segments.colors
         @test children.edge_segments.linewidth[] == case.channels.edge_segments.linewidths
-        @test children.minor_arrowheads.color[] == case.channels.minor_arrowheads.colors
-        @test children.minor_arrowheads[1][] == case.plot[:minor_arrowhead_pixel_meshes][]
+        @test children.hybrid_arrowheads.color[] == case.channels.hybrid_arrowheads.colors
+        @test children.hybrid_arrowheads[1][] == case.plot[:hybrid_arrowhead_pixel_meshes][]
     end
 
     @testset "Text size, position, and limit channels match accepted tables" begin
@@ -440,6 +444,6 @@ end
         @test _contract_child_ids(plot) == original_child_ids
         @test children.leaf_labels[1][] == Makie.Point2f[]
         @test children.minor_edge_shafts[1][] == Makie.Point2f[]
-        @test children.minor_arrowheads[1][] == getfield(PhyloMakie, :ArrowheadPixelPolygon)[]
+        @test children.hybrid_arrowheads[1][] == getfield(PhyloMakie, :ArrowheadPixelPolygon)[]
     end
 end
