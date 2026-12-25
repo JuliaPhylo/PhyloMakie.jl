@@ -7,7 +7,12 @@ using GLMakie
 # even if only one phylogeny is defined in the source.
 
 newick_phylogenies = parsephylogenies(NewickFormat(), "(A,((B,#H1),(C,(D)#H1)));")
-plot(first(newick_phylogenies))
+plot(
+    first(newick_phylogenies),
+    curved = :minor,  # :none, :minor, or :both
+    nodeplacement = :descendant_weighted,
+    arrowlen = 0.1,
+)
 
 nexus_phylogenies = parsephylogenies(
     NexusFormat(), """
